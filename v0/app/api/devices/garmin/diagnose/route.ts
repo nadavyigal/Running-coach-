@@ -16,6 +16,7 @@ import { getGarminWebhookSecret } from '@/lib/server/garmin-webhook-secret'
 import { GARMIN_EXPORT_DATASET_KEYS } from '@/lib/garmin/datasets'
 import { getGarminSyncState } from '@/lib/integrations/garmin/service'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { blockGarminRoute } from '@/lib/server/garmin-route-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -222,6 +223,9 @@ async function runBackendReadinessProbe(): Promise<BackendReadinessResult> {
 }
 
 export async function GET(req: Request) {
+  const blocked = blockGarminRoute()
+  if (blocked) return blocked
+
   const userId = parseUserId(req)
   if (!userId) {
     return NextResponse.json({ error: 'Valid userId is required' }, { status: 401 })
