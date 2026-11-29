@@ -1,3 +1,12 @@
+# 2026-11-29: Workout sync spec (Garmin, HealthKit background, incoming layer)
+
+Current Phase: Workout sync planning; spec only, no code or migrations.
+Active Story: specs/runsmart-workout-sync.md written; Phase 1 = Garmin fixes + HealthKit background ingestion.
+Next Recommended Story: Founder confirms what "Garmin 3a/3b/3c" mean, then Phase 1b HealthKit background in iOS.
+Blockers: 3a/3b/3c labels not found in any repo; spec maps them to #191, #190/#174, #148 as a guess.
+Last Validation: Docs only; claims checked against iOS origin/main af21bea and web origin/main 146cb463.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.
