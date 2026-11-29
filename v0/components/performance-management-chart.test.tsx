@@ -31,6 +31,6 @@ describe('PerformanceManagementChart', () => {
 
     render(<PerformanceManagementChart userId={42} days={30} />)
 
-    expect(await screen.findByText(/needs runs synced from Garmin with heart rate/)).toBeTruthy()
+    expect(await screen.findByText(/needs Garmin activities with heart rate/)).toBeTruthy()
   })
 })
