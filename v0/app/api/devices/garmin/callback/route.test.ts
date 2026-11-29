@@ -86,6 +86,31 @@ describe('/api/devices/garmin/callback', () => {
     })
   })
 
+  it('refuses to exchange the code when a different signed-in account presents the state', async () => {
+    verifyAndParseStateMock.mockReturnValueOnce({
+      userId: 42,
+      authUserId: 'auth-user-1',
+      redirectUri: 'https://runsmart-ai.com/garmin/callback',
+      codeVerifier: 'pkce-verifier',
+    } as never)
+    getCurrentUserMock.mockResolvedValue({ id: 'someone-else' })
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { POST } = await loadRoute()
+    const res = await POST(
+      new Request('http://localhost/api/devices/garmin/callback', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: 'auth-code-123', state: 'state-123' }),
+      }) as never
+    )
+
+    expect(res.status).toBe(403)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(upsertGarminTokensMock).not.toHaveBeenCalled()
+  })
+
   it('exchanges token, stores the connection, and queues the initial backfill', async () => {
     const fetchMock = vi
       .fn()
