@@ -1,3 +1,12 @@
+# 2026-11-29: Stage 1 PR 3, Garmin 3a-web (encrypted state, HTTPS redirect, app relay)
+
+Current Phase: Analytics program Stage 1 (Garmin Starter fixes); 3c, 3b, 3a-web draft PRs open, 3a-iOS next.
+Active Story: 3a-web: AES-GCM state hides PKCE verifier; native flows use registered HTTPS redirect; callback page relays to app; AASA webcredentials.
+Next Recommended Story: 3a-iOS: HTTPS callback on 17.4+, runsmart relay on 17.0-17.3, webcredentials associated domain.
+Blockers: 3a-web must be deployed before 3a-iOS ships. #191 keeps the callback route off until its owner checks land.
+Last Validation: Garmin + AASA vitest 20 files/105 tests pass; type-check pass; eslint 0 errors.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.
