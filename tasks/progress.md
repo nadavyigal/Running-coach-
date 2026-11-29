@@ -1,3 +1,12 @@
+# 2026-11-29: Stage 1 PR 2, Garmin 3b (nested summary + GPS records)
+
+Current Phase: Analytics program Stage 1 (Garmin Starter fixes); 3c and 3b draft PRs open, 3a-web next.
+Active Story: 3b: parser reads nested summary; GPS samples written to telemetry_json.records (lat, lng, timestampMs, altitudeM).
+Next Recommended Story: 3a-web: encrypt PKCE verifier in state, callback page native relay, AASA webcredentials.
+Blockers: None for code. View shape confirmed read-only on production 2026-11-29.
+Last Validation: Garmin vitest 22 files/103 tests pass; type-check pass; eslint 0 errors.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.

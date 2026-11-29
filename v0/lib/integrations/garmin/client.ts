@@ -189,19 +189,30 @@ export function mapGarminPayloadToNormalizedActivity(
   const activityId = activityIdValue != null ? String(activityIdValue) : null
   if (!activityId) return null
 
+  // Activity Details payloads keep the activity summary in a nested `summary`
+  // object. Top-level values win; the summary fills what the top level lacks.
+  const summary = asRecord(payload.summary)
+  const pickEither = (keys: string[]) => pickNumber(payload, keys) ?? pickNumber(summary, keys)
+  const stringEither = (key: string) => getString(payload[key]) ?? getString(summary[key])
+
   const startSeconds =
     getNumber(payload.startTimeInSeconds) ??
+    getNumber(summary.startTimeInSeconds) ??
     getNumber(payload.startTimeLocalInSeconds) ??
-    getNumber(payload.summaryStartTimeInSeconds)
+    getNumber(payload.summaryStartTimeInSeconds) ??
+    getNumber(summary.startTimeLocalInSeconds)
   const startTime = startSeconds != null
     ? new Date(startSeconds * 1000).toISOString()
-    : getString(payload.startTimeGMT) ?? getString(payload.startTime)
+    : stringEither('startTimeGMT') ?? stringEither('startTime')
 
   if (!startTime) return null
 
-  const distanceMeters = pickNumber(payload, ['distanceInMeters', 'distance']) ?? 0
-  const durationSeconds = pickNumber(payload, ['durationInSeconds', 'duration']) ?? 0
-  const averageSpeed = pickNumber(payload, ['averageSpeedInMetersPerSecond', 'averageSpeed'])
+  const topLevelType = extractActivityTypeKey(payload)
+  const typeKey = topLevelType === 'unknown' ? extractActivityTypeKey(summary) : topLevelType
+
+  const distanceMeters = pickEither(['distanceInMeters', 'distance']) ?? 0
+  const durationSeconds = pickEither(['durationInSeconds', 'duration']) ?? 0
+  const averageSpeed = pickEither(['averageSpeedInMetersPerSecond', 'averageSpeed'])
   const routePoints = pickRecordArray(payload, ['samples', 'geoPoints', 'waypoints', 'routePoints'])
   const lapSummaries = pickRecordArray(payload, ['lapSummaries', 'laps'])
   const splitSummaries = pickRecordArray(payload, ['splitSummaries', 'splits'])
@@ -211,23 +222,23 @@ export function mapGarminPayloadToNormalizedActivity(
     sourceProvider: 'garmin',
     sourceExternalId: metadata?.sourceExternalId ?? getString(payload.summaryId),
     sourcePayloadRef: metadata?.sourcePayloadRef ?? null,
-    name: getString(payload.activityName) ?? 'Garmin Activity',
-    typeKey: extractActivityTypeKey(payload),
+    name: stringEither('activityName') ?? 'Garmin Activity',
+    typeKey,
     startTime,
     timezone: getString(asRecord(payload.timeZoneUnitDTO).timeZone),
     distanceMeters,
     durationSeconds: Math.max(0, Math.round(durationSeconds)),
-    movingDurationSeconds: pickNumber(payload, ['movingDurationInSeconds', 'movingDuration']),
+    movingDurationSeconds: pickEither(['movingDurationInSeconds', 'movingDuration']),
     averagePaceSecondsPerKm: averageSpeed && averageSpeed > 0 ? Math.round(1000 / averageSpeed) : null,
-    elevationGainMeters: pickNumber(payload, ['totalElevationGainInMeters', 'elevationGain']),
-    averageHeartRate: pickNumber(payload, ['averageHeartRateInBeatsPerMinute', 'averageHR']),
-    maxHeartRate: pickNumber(payload, ['maxHeartRateInBeatsPerMinute', 'maxHR']),
-    calories: pickNumber(payload, ['activeKilocalories', 'calories']),
+    elevationGainMeters: pickEither(['totalElevationGainInMeters', 'elevationGain']),
+    averageHeartRate: pickEither(['averageHeartRateInBeatsPerMinute', 'averageHR']),
+    maxHeartRate: pickEither(['maxHeartRateInBeatsPerMinute', 'maxHR']),
+    calories: pickEither(['activeKilocalories', 'calories']),
     routePoints,
     polyline: getString(payload.polyline),
     lapSummaries,
     splitSummaries,
-    deviceName: getString(payload.deviceName),
+    deviceName: stringEither('deviceName'),
     raw: payload,
   }
 }

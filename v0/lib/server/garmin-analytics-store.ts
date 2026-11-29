@@ -4,6 +4,7 @@ import { extractBodyBatteryDailySummary } from '@/lib/garmin/bodyBatteryTimeSeri
 import type { GarminDatasetKey } from '@/lib/server/garmin-export-store'
 import { getGarminOAuthState } from '@/lib/server/garmin-oauth-store'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { withGarminTelemetryRecords } from '@/lib/integrations/garmin/telemetryRecords'
 
 interface GarminSyncActivity {
   activityId: string | null
@@ -469,7 +470,8 @@ export async function persistGarminSyncSnapshot(input: PersistGarminSyncInput): 
       source: 'garmin_sync',
       device_name: activity.deviceName ?? null,
       raw_json: activity,
-      telemetry_json: asRecord(activity.telemetry),
+      // Adds telemetry_json.records (GPS points for the iOS map) when samples exist.
+      telemetry_json: withGarminTelemetryRecords(asRecord(activity.telemetry)),
       updated_at: nowIso,
     })),
     (row) => `${row.user_id}:${row.activity_id}`

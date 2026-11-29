@@ -128,6 +128,44 @@ describe('persistGarminSyncSnapshot', () => {
     ).toBe(true)
   })
 
+  it('adds GPS records to telemetry_json when the activity telemetry has samples', async () => {
+    const { persistGarminSyncSnapshot } = await import('@/lib/server/garmin-analytics-store')
+
+    await persistGarminSyncSnapshot({
+      userId: 42,
+      activities: [
+        {
+          activityId: 'activity-gps',
+          activityName: 'Track Run',
+          activityType: 'running',
+          startTimeGMT: '2026-02-20T06:00:00.000Z',
+          distance: 5,
+          duration: 1500,
+          averageHR: null,
+          maxHR: null,
+          calories: null,
+          averagePace: null,
+          elevationGain: null,
+          telemetry: {
+            activityId: 'activity-gps',
+            samples: [{ startTimeInSeconds: 1771567200, latitudeInDegree: 32.1, longitudeInDegree: 34.8 }],
+          },
+        },
+      ],
+      sleep: [],
+      datasets: {
+        activities: [], manuallyUpdatedActivities: [], activityDetails: [], dailies: [], epochs: [],
+        sleeps: [], bodyComps: [], stressDetails: [], userMetrics: [], pulseox: [], allDayRespiration: [],
+        healthSnapshot: [], hrv: [], bloodPressures: [], skinTemp: [],
+      },
+    } as never)
+
+    const row = activitiesByKey.get('42:activity-gps')
+    expect((row?.telemetry_json as Record<string, unknown>).records).toEqual([
+      { lat: 32.1, lng: 34.8, timestampMs: 1771567200000 },
+    ])
+  })
+
   it('extracts body battery start, peak, and end from stressDetails time series', async () => {
     const { persistGarminSyncSnapshot } = await import('@/lib/server/garmin-analytics-store')
 
