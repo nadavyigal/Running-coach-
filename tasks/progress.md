@@ -1,3 +1,12 @@
+# 2026-11-29: Stage 1 PR 1, Garmin 3c (no Starter backfill or pull)
+
+Current Phase: Analytics program Stage 1 (Garmin Starter fixes); 3c draft PR open, 3b next.
+Active Story: 3c: GARMIN_ACCESS_TIER policy; connect, manual sync, cron, backfill and sleep routes make no Garmin pull/backfill on Starter.
+Next Recommended Story: 3b: parse nested summary and write telemetry_json.records (lat, lng, timestampMs, altitudeM).
+Blockers: None for code. GARMIN_CONNECT_ENABLED stays off; prerequisites #191/#190/#148 are Nadav's.
+Last Validation: Garmin vitest 18 files/92 tests pass; type-check pass; eslint 0 errors on changed files.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.
