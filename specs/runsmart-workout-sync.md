@@ -2,6 +2,7 @@
 
 Date: 2026-11-29. Status: plan only. No production code, no migrations.
 Repos read at: iOS `nadavyigal/IOS-runsmart-light-app-` `origin/main` @ `af21bea`, web `nadavyigal/Running-coach-` `origin/main` @ `146cb463`.
+Revised 2026-11-29 (Stage 0): Section 1 rewritten with the real Garmin 3c/3b/3a definitions (re-verified at the same SHAs), production prerequisites split out, both Codex P2 findings fixed (`canonical_run_id` is bigint; Garmin deletion covers canonical runs and derived fields). `HealthKitSyncService.swift` below means `IOS RunSmart app/Services/HealthKit/HealthKitSyncService.swift`.
 
 Objective: get every completed run into RunSmart automatically, once, with its source known, from Garmin, Apple Health and later devices.
 
@@ -14,47 +15,63 @@ The brief was mostly right about sync timing and wrong about what HealthKit read
 | # | Brief said | Verdict | Evidence |
 |---|---|---|---|
 | 1 | HealthKit sync is manual only: no `HKObserverQuery`, no background delivery, no anchored queries, no background-delivery entitlement | **Confirmed**, one nuance | No `HKObserverQuery`, `enableBackgroundDelivery` or `HKAnchoredObjectQuery` anywhere in the iOS app. `RunSmart.entitlements` has `com.apple.developer.healthkit` but not `com.apple.developer.healthkit.background-delivery`. Sync runs from `syncHealthData()` (`IOS RunSmart app/Services/Supabase/SupabaseRunSmartServices.swift:1159`), called on connect and on manual sync (`:1027`, `:1096`). Nuance: every sync re-reads the last **180 days, max 100 workouts** with `HKSampleQuery` (`HealthKitSyncService.swift:426`, `:686`), then dedupes locally. It is a full rescan, not incremental. |
-| 2 | Only average HR is read. No HR stream, HRV, resting HR, sleep or VO2max | **Partly wrong** | Per workout: only average HR (`HKStatisticsQuery .discreteAverage`, `HealthKitSyncService.swift:732`). No HR stream, confirmed. But the **route is read** (`HKWorkoutRouteQuery`, `:767`). Daily: resting HR, HRV (SDNN), sleep, steps and active energy **are read** for today (`readDailySnapshot`, `:781`) and HRV/resting HR feed readiness. VO2max: not read, confirmed. Not read either: cadence, power, elevation as samples, `HKWorkoutEvent` laps/pauses. |
-| 3 | HealthKit workouts don't store the source app, so a Garmin run via Apple Health can't be identified | **Confirmed** | `HealthKitWorkoutSnapshot` (`HealthKitSyncService.swift:186`) has no `sourceRevision` or device field. The run row stores `source_provider = 'healthkit'` (`RunWorkoutLink.swift:23`). There is also a written decision (2026-06-22, `HealthKitSyncService.swift:383`): data from HealthKit is attributed to "Apple Health", never "Garmin", even if a Garmin watch made it. Storing the bundle id is fine; **showing "Garmin" for it is not**. |
+| 2 | Only average HR is read. No HR stream, HRV, resting HR, sleep or VO2max | **Partly wrong** | Per workout: only average HR (`HKStatisticsQuery .discreteAverage`, `HealthKitSyncService.swift:732`). No HR stream, confirmed. But the **route is read** (`HKWorkoutRouteQuery`, `:767`). Daily: resting HR, HRV (SDNN), sleep, steps and active energy **are read** for today (`readDailySnapshot`, `:779`) and HRV/resting HR feed readiness. VO2max: not read, confirmed. Not read either: cadence, power, elevation as samples, `HKWorkoutEvent` laps/pauses. |
+| 3 | HealthKit workouts don't store the source app, so a Garmin run via Apple Health can't be identified | **Confirmed** | `HealthKitWorkoutSnapshot` (`HealthKitSyncService.swift:186`) has no `sourceRevision` or device field. The run row stores `source_provider = 'healthkit'` (`RunWorkoutLink.swift:23`). There is also a written decision (2026-06-22, `HealthKitSyncService.swift:363-366`): data from HealthKit is attributed to "Apple Health", never "Garmin", even if a Garmin watch made it. Storing the bundle id is fine; **showing "Garmin" for it is not**. |
 | 4 | `runs` is unique per source only: cross-source duplicates possible, no telemetry column | **Confirmed, with two nuances** | Unique index `idx_runs_source_provider_activity_unique` on `runs(source_provider, source_activity_id)` (`v0/supabase/migrations/20260310110000_garmin_auto_sync_pipeline.sql:147`). It is global, not per user. A Garmin run that arrives both by Garmin push and via Apple Health becomes two rows. Nuance A: the iOS app already merges these **on the device for display** (`ActivityConsolidationService.swift:67`: same day, start within 30 min, distance within 8 to 10 %, duration within 10 to 15 %), but the server keeps both rows, so web, coach views and load maths can double count. Nuance B: `runs` has no telemetry column, true, but `runs` already has `source_external_id` and `source_payload_ref`, and `garmin_activities.telemetry_json` exists (`013_garmin_activity_telemetry.sql`). |
-| 5 | Garmin fixes 3a, 3b and 3c are still open | **Cannot verify the labels** | The labels "3a/3b/3c" do not appear in either repo, in any PR, runbook or session transcript I could search. Section 1 maps them to the open Garmin work in the code. **This mapping is my guess. Confirm or correct it.** |
+| 5 | Garmin fixes 3a, 3b and 3c are still open | **Confirmed** (definitions from the Garmin Starter audit of 2026-11-22, supplied by the founder) | All three are still open on main. No PR implements them. Draft #148 (2026-10-30) overlaps 3c's files but is not merged. Evidence per fix in Section 1. |
 
 Two facts the brief did not mention:
-- **Garmin is switched off in production right now.** The worker cron fails every run with "Unregistered API key" (iOS #243, web #174, #190), and #191 turns off 20 Garmin client routes until they have session checks.
+- **Garmin is switched off in production right now.** The worker cron fails every run with "Unregistered API key" (iOS #243, web #174, #190), and #191 turns off 20 Garmin client routes until they have session checks. These are production prerequisites (Section 1.4), separate from 3a/3b/3c.
 - **There is no server-side AI debrief trigger.** The post-run debrief is on the device (iOS #237, opt-in Apple Intelligence). A server trigger in Phase 2 is new work, not a rewire.
 
 ---
 
-## 1. Phase 1a: close the open Garmin fixes
+## 1. Phase 1a: Garmin Starter fixes 3c, 3b, 3a
 
-Guess at the mapping (confirm before work starts):
+Definitions come from the Garmin Starter audit (2026-11-22). Re-verified on web `origin/main` @ `146cb463` and iOS `origin/main` @ `af21bea`. Paths below are under `v0/` (web) or `IOS RunSmart app/` (iOS).
 
-### 3a. Worker cannot reach Supabase (production blocker)
+### 3c. Stop Starter-incompatible backfill and pull calls
 
-- **What is missing:** Vercel `running-coach` `SUPABASE_SERVICE_ROLE_KEY` is not a key of the Run-Smart project, so `claim_garmin_import_jobs` fails and nothing imports. Cron `garmin-worker-drain` is paused or about to be (web #174 / iOS #243, migration not applied).
-- **Fix:**
-  1. Founder: create a Run-Smart `sb_secret_` key in the Supabase dashboard, put it in Vercel `running-coach` `SUPABASE_SERVICE_ROLE_KEY`, redeploy. (Runbook: iOS `docs/runbooks/2026-11-22-garmin-worker-500.md`.) See memory "RunSmart key after #191": do not swap the key before #191 merges.
-  2. Merge #190 (worker returns 200 `skipped` instead of 500 when the key is rejected), so a future key problem does not page as an outage.
-  3. Re-schedule `garmin-worker-drain` with the undo line in `20261122180000_pause_garmin_worker_drain.sql`.
-- **Done when:** one worker run returns `success: true` and a queued test job reaches `garmin_activities` and `runs`.
+- **Problem:** the Starter tier gets Activity push only. It has no backfill and no pull (Section 4). The code still fires both, so these calls always fail:
+  - On connect: `app/api/devices/garmin/callback/route.ts:261` calls `enqueueGarminBackfillJob`. The job runs `processBackfillJob` (`lib/integrations/garmin/service.ts:717-747`), which calls `fetchActivitiesInRange({ mode: 'backfill' })` for a 30-day window (`service.ts:40-42`, `:726-731`).
+  - Manual Sync: `app/api/devices/garmin/sync/route.ts` pulls `/wellness-api/rest/activities`, `/sleeps`, `/dailies` and their `/backfill/` variants (`:466`, `:508`, `:550`). The explicit route `app/api/devices/garmin/backfill/route.ts:37-96` does the same.
+  - Nightly: `vercel.json` schedules `/api/cron/garmin-nightly` at 03:00. It enqueues a 7-day pull per connected user, or runs `runGarminSyncForUser` inline when the queue is down (`app/api/cron/garmin-nightly/route.ts:39-70`). The client pull lives in `lib/integrations/garmin/client.ts:325-345`.
+- **Fix:** one access-policy check (Starter = push only) in front of every caller above. Connect no longer enqueues a backfill. Manual Sync drains already-pushed data and refreshes status, and makes no Garmin pull. The nightly cron becomes a no-op for Starter. The sleep route (`app/api/devices/garmin/sleep/route.ts:89`, `:211`) gets the same guard. Copy never promises history import.
+- **Overlap:** draft #148 (`codex/garmin-commercial-readiness-2026-10-25`, last updated 2026-10-30) already adds `lib/garmin/access-policy.ts` and touches the same files. It predates #190/#191. Decision G1 in Section 6.3: reuse #148's policy module in a fresh, smaller 3c PR (recommended), or rebase #148 whole.
+- **Done when:** tests prove connect, manual sync, the backfill route and the nightly cron make zero Garmin pull/backfill requests when the policy is Starter.
 
-### 3b. Webhook and permission lifecycle (Garmin compliance)
+### 3b. Parse nested `summary` and write GPS points
 
-- **What is missing:** web #148 (draft since 2026-10-30) has the fix: Activity-only push by default, history pulls only for Enterprise plus grant, drop Health payload keys on ingress, handle permission-change events, deregister before revoking tokens on disconnect.
-- **Still open inside #148 (its own "Remaining gates"):** `after()` is not durable, so a webhook can be acknowledged and then lost. Vercel's 4.5 MB request limit is below Garmin's payload size.
-- **Fix:**
-  1. Rebase #148 on main (it predates #190/#191).
-  2. Make receipt durable: the webhook handler writes the raw notification to `garmin_webhook_events` **before** returning 200, and the worker drains it. That removes the reliance on `after()`. For payloads over 4.5 MB, Garmin's Activity push sends a callback URL; store the URL, not the body, and let the worker fetch it.
-  3. Reconcile the privacy baseline (#147 manual publish vs main) before any deploy, as #148 says.
-- **Done when:** #148 tests pass on the rebased head; a replayed permission-revoke event stops imports for that user; a killed function after ack does not lose the event.
+- **Problem 1, runs dropped:** Activity Details payloads keep start time, activity type and distance inside a nested `summary` object. `mapGarminPayloadToNormalizedActivity` (`lib/integrations/garmin/client.ts:184-231`) reads only the top level: start time at `:191-199` returns `null` when the top level has none, so the run is silently dropped. Distance (`:201`) and type (`extractActivityTypeKey`) also read the top level only.
+- **Problem 2, no map:** `importGarminActivity` upserts `garmin_activities` without `telemetry_json` (`lib/integrations/garmin/importGarminActivity.ts:69-90`). The iOS map reads `garmin_activity_points` (`Services/Garmin/GarminBridge.swift:320-345`), which is a production view over `garmin_activities.telemetry_json` (iOS `supabase/migrations/20260611120000_garmin_activity_points_rls.sql:4-6`). The view's own DDL is not in either repo; Stage 1 must confirm with a read-only query that the view reads `telemetry_json.records` before it writes that shape.
+- **Fix:** read `payload.summary` as a fallback for start time, type, distance, duration, HR and speed (top level wins when both exist). Map `samples` with lat/lon into `telemetry_json.records` (sequence, lat, lon, timestamp, altitude) when present; leave `{}` when absent.
+- **Done when:** a vitest fixture whose start time, type and distance exist only in `summary` produces a stored run; a fixture with GPS samples produces `telemetry_json.records` of the same length; existing `importGarminActivity.test.ts` and `mapGarminActivityToRun.test.ts` still pass.
 
-### 3c. Client routes without session checks
+### 3a. HTTPS redirect, iOS fallback, PKCE verifier off the wire
 
-- **What is missing:** 20 Garmin client routes have no proper session check. #191 switches them off (503) until each is fixed.
-- **Fix:** merge #191 first. Then reopen routes one at a time, each with `getUser()` on the Supabase session and an owner check on `auth_user_id`. Only the routes the iOS app calls need reopening for Phase 1: activities, runs, status, disconnect, callback, connect.
-- **Done when:** each reopened route returns 401 without a session and 403 for another user's id, with a test for both.
+- **Problem 1, redirect mismatch:** iOS sends `runsmart://garmin/callback` (`Services/Garmin/GarminBridge.swift:11-12`, used at `:167-172`). The Garmin app registration uses `https://www.runsmart-ai.com/garmin/callback`, so Garmin rejects the iOS request. (The registered value is from the audit; I cannot see the Garmin portal.)
+- **Problem 2, iOS version:** an HTTPS callback in `ASWebAuthenticationSession` needs `ASWebAuthenticationSession.Callback.https(host:path:)`, iOS 17.4+. The app's deployment target is 17.0 (`IOS RunSmart app.xcodeproj/project.pbxproj:409`). 17.0-17.3 needs a fallback.
+- **Problem 3, security:** the OAuth `state` carries the PKCE `codeVerifier` inside a base64url JSON payload that is HMAC-signed, not encrypted (`app/api/devices/garmin/oauth-state.ts:12`, `:19-25`, `:87-96`). Anyone who sees the URL can read the verifier. The comment at `:12` ("never sent to browser") is wrong.
+- **Problem 4, web side not ready:** `app/garmin/callback/page.tsx` has no native-app branch, and `public/.well-known/apple-app-site-association` lists only `/auth/callback*` and `/auth/update-password` under `applinks`, with no `webcredentials` and no `/garmin/callback`.
+- **Fix, 3a-web (ships first):** keep the verifier server-side (a short-lived row keyed by the state nonce, or AES-GCM encrypt it with the existing token-crypto helper `app/api/devices/garmin/token-crypto.ts`), so `state` holds only a nonce and signature. Add a native branch to the callback page that hands `code` + `state` back to the app. Add `webcredentials` and the `/garmin/callback` path to the AASA file.
+- **Fix, 3a-iOS (ships after 3a-web is deployed):** use the HTTPS redirect. On iOS 17.4+ use `.https(host:path:)`. On 17.0-17.3 Garmin still redirects to the HTTPS callback page, and the page's native branch relays `code` + `state` to `runsmart://garmin/callback`, which the session catches with the existing `runsmart` scheme. Garmin only ever sees the registered HTTPS redirect. A test for each branch.
+- **Done when:** the callback matches the registered HTTPS redirect; a test proves `state` decodes to no verifier; iOS tests cover 17.4+ and the 17.0-17.3 fallback. `GARMIN_CONNECT_ENABLED` stays off in production.
 
-Order: 3c (#191) → 3a (key, then #190, then unpause) → 3b (#148). #191 and #190 conflict only in `tasks/progress.md` and two test files (see #191 body).
+Order: **3c → 3b → 3a-web → 3a-iOS.** 3c first because every connect today fires a failing backfill. 3a-web must be deployed before 3a-iOS ships.
+
+### 1.4 Garmin production prerequisites (Nadav, not 3a/3b/3c)
+
+These are real and block Garmin in production, but they are merges and a key swap, not the Starter fixes:
+
+| Item | State (2026-11-29) | What Nadav does |
+|---|---|---|
+| #191 Garmin client routes without session checks | Draft, open | Review and merge first (memory: do not swap the key before #191 merges). Then routes reopen one at a time with `getUser()` + owner check. |
+| Service key swap | Vercel `running-coach` `SUPABASE_SERVICE_ROLE_KEY` is not a Run-Smart key, so `claim_garmin_import_jobs` fails | After #191: create a Run-Smart `sb_secret_` key, set it in Vercel, redeploy (runbook iOS `docs/runbooks/2026-11-22-garmin-worker-500.md`). |
+| #190 worker fail-soft | Draft, open | Merge so a rejected key returns 200 `skipped`, not 500. |
+| #174 (web) / iOS #243 cron pause | Both draft, open; migration not applied | Decide pause vs unpause once the key works. |
+| #148 webhook and permission lifecycle | Draft since 2026-10-30, open | Rebase on main; see decision G1 for the overlap with 3c. Durable receipt (`after()` is not durable) and the 4.5 MB body limit remain open inside it. |
+
+Live Supabase/Vercel state was not checked this session.
 
 ---
 
@@ -134,11 +151,11 @@ One new table holds every external workout, raw and normalized. `runs` stays the
 | `sport` | text not null | normalized: `run`, `trail_run`, `treadmill`, ... |
 | `distance_m`, `moving_time_s`, `elapsed_time_s` | numeric | |
 | `avg_hr`, `max_hr`, `elevation_gain_m`, `avg_cadence`, `avg_power` | numeric | nullable |
-| `raw_payload` | jsonb | provider body, Health keys stripped for Garmin (see 3b) |
+| `raw_payload` | jsonb | provider body, Health keys stripped for Garmin (see #148, Section 1.4) |
 | `telemetry` | jsonb | streams: `{hr:[[t,bpm]], pace:[...], cadence:[...]}` or a storage pointer when large |
 | `route_ref` | text | storage path for the GPS track, not inline |
 | `dedupe_key` | text | see 3.2 |
-| `canonical_run_id` | uuid fk `runs.id` | the run this became, or null if it was merged into another |
+| `canonical_run_id` | bigint fk `runs.id` on delete set null | the canonical run this row became or was merged into; null only while `received` or `rejected`. `runs.id` is bigint (web `v0/supabase/migrations/20261118140000_coach_run_route.sql:22`, `20261121150000_athlete_run_flags.sql:80`), so a uuid here would not join or constrain. |
 | `status` | text | `received`, `normalized`, `merged`, `rejected` |
 | `received_at` | timestamptz default now() | |
 
@@ -148,7 +165,7 @@ Constraints:
 - RLS: owner can select their rows; only `service_role` and a security-definer RPC can insert. The iOS app inserts through an RPC, not a raw table insert, so the server owns dedupe.
 - Retention: `raw_payload` and `telemetry` nulled after 90 days unless the user opts to keep history (ties to the consent decision).
 
-`runs` changes: add `incoming_workout_id uuid` and `merged_sources jsonb` (list of `{source, external_id}` that collapsed into this run). Keep `source_provider` / `source_activity_id` as they are so nothing breaks.
+`runs` changes: add `incoming_workout_id uuid` and `merged_sources jsonb` (list of `{source, external_id, fields: [...]}` that collapsed into this run; `fields` records which run columns each source supplied, so a provider deletion can recompute exactly those, see Section 4). Keep `source_provider` / `source_activity_id` as they are so nothing breaks.
 
 ### 3.2 Cross-source dedupe
 Server-side port of the rule the iOS app already uses (`ActivityConsolidationService.matches`), so iOS and web agree:
@@ -177,9 +194,16 @@ Server-side port of the rule the iOS app already uses (`ActivityConsolidationSer
 Starts only after the Starter application is approved (Garmin Connect Developer Program). Until then nothing here goes live.
 
 - **Scope:** Activity API only (completed activities, Activity Files for FIT). No Health API (dailies, sleep, HRV) unless a later approval adds it; ingress keeps stripping Health keys (#148).
-- **Flow:** user connects (OAuth 2.0 PKCE, existing `devices/garmin/connect` + `callback`) → Garmin pushes Activity summary and an Activity File callback URL to `webhook` → raw event stored durably (3b) → worker fetches the FIT file, parses HR stream, laps, route → writes `incoming_workouts` (`source = garmin_api`, `source_app = garmin_connect`) → normalizer dedupes against any HealthKit copy → canonical `runs` row → debrief.
+- **Flow:** user connects (OAuth 2.0 PKCE, existing `devices/garmin/connect` + `callback`) → Garmin pushes Activity summary and an Activity File callback URL to `webhook` → raw event stored durably (#148 follow-up, Section 1.4) → worker fetches the FIT file, parses HR stream, laps, route → writes `incoming_workouts` (`source = garmin_api`, `source_app = garmin_connect`) → normalizer dedupes against any HealthKit copy → canonical `runs` row → debrief.
 - **Starter limits:** push only, no backfill/history pulls (Enterprise only), limited user count, app marked unverified. The product must not promise "import your history" to Starter users.
-- **Lifecycle:** deregistration and permission-change events (already in #148) remove the user's future imports; disconnect revokes tokens. Data deletion request: delete `incoming_workouts` rows with `source = garmin_api` for that user.
+- **Lifecycle:** deregistration and permission-change events (already in #148) remove the user's future imports; disconnect revokes tokens.
+- **Data deletion request (Garmin data for one user).** Deleting only `incoming_workouts` would leave Garmin data in `runs` and in values derived from it. One security-definer RPC, in one transaction under the same per-user advisory lock as 3.2:
+  1. Collect the user's `incoming_workouts` rows with `source = garmin_api` and their `canonical_run_id`s.
+  2. **Garmin-only canonical runs** (no surviving non-Garmin row points at the run): delete the `runs` row. Rows that reference it follow their existing `on delete` rules (for example `athlete_run_flags.run_id` sets null). Also delete the matching `garmin_activities` row (and so its `telemetry_json` and the `garmin_activity_points` view rows).
+  3. **Merged runs** (another source still points at the run): keep the run and its id, remove the Garmin entry from `merged_sources`, and recompute every field whose provenance in `merged_sources` was Garmin from the remaining sources, or set it null when no source has it (for example avg/max HR, route, telemetry, elevation). Only `runs.source_provider = 'garmin'` rows are re-pointed to the surviving source.
+  4. **Derived data:** delete the user's Garmin-derived rows (`training_derived_metrics` written by `lib/server/garmin-derive-worker.ts:237-257`, `garmin_daily_metrics`), mark existing debriefs of deleted runs as removed, and enqueue a recompute of load metrics for affected dates.
+  5. Delete the `incoming_workouts` Garmin rows and the stored raw webhook events for that user; log a deletion audit row with counts only, no payload.
+  - Test: a user with one Garmin-only run, one Garmin + HealthKit merged run and derived metrics ends with zero Garmin rows, the merged run still present with HealthKit values only, and no Garmin-sourced field left.
 - **Attribution:** these rows may show "Garmin" + device model (PR #103 rule). HealthKit rows still show "Apple Health".
 - **When both pipes exist:** the same run will arrive twice (Garmin push and Garmin Connect → Health). That is exactly what 3.2 is for.
 
@@ -271,20 +295,34 @@ Today the app already reads HRV, resting HR and sleep on device after the single
 
 ---
 
+### 6.3 G1: how to land 3c given draft #148
+
+#148 (Oct 30) already has `lib/garmin/access-policy.ts` and Starter-only delivery, but it also carries the webhook/permission lifecycle, touches ~40 files, and predates #190/#191, which touch the same routes.
+
+| Option | Good | Bad |
+|---|---|---|
+| A. New small 3c PR from main that copies only #148's access-policy module and guards the five callers | Small, reviewable, lands fast | #148 must later rebase over it |
+| B. Rebase #148 whole and call it 3c | One PR, no duplicate code | Big Tier 2 review; blocks 3b/3a behind lifecycle work |
+| C. Close #148, redo everything | Clean history | Throws away tested work |
+
+**Recommendation: A.** 3c is the change that stops failing calls today; the lifecycle work in #148 stays a separate prerequisite.
+
 ## 7. Phases and order
 
 | Phase | Contents | Repo | Gate |
 |---|---|---|---|
-| 1a | Garmin 3c (#191) → 3a (key, #190, unpause) → 3b (#148 rebase + durable receipt) | web + Supabase | Founder yes for the key swap and each Tier 2 merge |
+| 1a | Garmin Starter fixes: 3c (no backfill/pull) → 3b (nested `summary` + GPS points) → 3a-web (verifier server-side, callback native branch, AASA) → 3a-iOS (HTTPS redirect + 17.0-17.3 fallback) | web, then iOS | Draft PRs; decision G1; 3a-web deployed before 3a-iOS ships |
+| 1a-prod | Garmin production prerequisites (Section 1.4): #191 → key swap → #190 → cron unpause (#174 / iOS #243) → #148 | web + Supabase + Vercel | Nadav's merges and key swap; `GARMIN_CONNECT_ENABLED` stays off until all are done |
 | 1b | HealthKit background: entitlement, observer + background delivery, anchored query, `sourceRevision` capture, HR stream local, failure handling, telemetry | iOS | Device test passes; no schema change |
 | 2 | `incoming_workouts`, ingest RPC, server dedupe, `runs` pointer, debrief queue | web + Supabase | Migration freeze lifted; decisions 6.1 and 6.2 made |
 | 3 | Garmin Activity API push via adapter | web | Starter application approved |
 | 4 | Adapter interface; aggregator adapter on demand | web | Demand signal from the connect screen |
 
-Phase 1a and 1b can run in parallel: different repos, no shared files.
+Phase 1a (web part) and 1b can run in parallel: different repos, no shared files. 3a-iOS and 1b both touch the iOS app but not the same files (`GarminBridge.swift` vs `HealthKitSyncService.swift` / app delegate).
 
 ## 8. Not covered / unknowns
-- The meaning of "Garmin fixes 3a/3b/3c". Section 1 is a guess.
+- The `garmin_activity_points` view DDL is not in either repo. Confirm (read-only) that it reads `telemetry_json.records` before 3b writes that shape.
+- The registered Garmin redirect (`https://www.runsmart-ai.com/garmin/callback`) and whether the registration also allows a custom scheme come from the 2026-11-22 audit, not from the Garmin portal, which I cannot see.
 - Live Supabase state (whether the pause migration was applied, current key) was not checked this session.
 - Aggregator pricing and Garmin Starter user limits were not checked this session.
 - Apple Watch app (RunSmart's own watch recording, iOS #165) already round-trips through Health; it is treated as `source_app = runsmart`.

@@ -1,3 +1,12 @@
+# 2026-11-29: Stage 0 audit; #194 spec fixed; master plan written
+
+Current Phase: RunSmart analytics program Stage 0 (docs only); waiting for "go stage 1".
+Active Story: #194 Section 1 rewritten with real Garmin 3c/3b/3a; Codex P2s fixed; tasks/runsmart-master-plan-2026-11-29.md added.
+Next Recommended Story: Stage 1 PR 1: Garmin 3c (no Starter backfill/pull), after decision D1 on draft #148.
+Blockers: Decisions D1-D4, D9; Garmin prod prerequisites #191, key swap, #190, #174/#243, #148 are Nadav's.
+Last Validation: Docs only; every claim checked at web 146cb463 and iOS af21bea; git diff limited to specs/ and tasks/.
+Last Updated: 2026-11-29
+
 # 2026-11-29: Workout sync spec (Garmin, HealthKit background, incoming layer)
 
 Current Phase: Workout sync planning; spec only, no code or migrations.
