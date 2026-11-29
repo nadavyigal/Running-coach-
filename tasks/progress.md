@@ -1,3 +1,12 @@
+# 2026-11-29: Stage 1.5 web, honest training-load chart
+
+Current Phase: Analytics program Stage 1.5 (honest numbers); web PR open, iOS PR alongside.
+Active Story: Garmin details chart relabeled: 7-day and 28-day rolling averages, no CTL/ATL/TSB or fresh/tired verdict; API fields renamed.
+Next Recommended Story: Stage 2: HealthKit background import (iOS Phase 1b).
+Blockers: None. No migration. Real fitness/fatigue model waits for Stage 3 decisions.
+Last Validation: pmc route + chart vitest 3 tests pass; type-check pass; eslint clean.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.
