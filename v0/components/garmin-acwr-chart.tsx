@@ -4,8 +4,6 @@ import {
   CartesianGrid,
   ComposedChart,
   Line,
-  ReferenceArea,
-  ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
@@ -41,35 +39,36 @@ export function GarminAcwrChart({
       ? `Low confidence: missing training data for ${acwr.evidence.missingDays} days`
       : `Confidence: ${acwr.evidence.confidence}`)
 
+  // Descriptive words, no danger scale (spec: specs/runsmart-training-analytics.md).
   const zoneLabel =
-    acwr.zone === "sweet_zone"
-      ? "Sweet zone"
-      : acwr.zone === "underload"
-        ? "Underload"
-        : acwr.zone === "elevated"
-          ? "Elevated"
-          : "High"
+    acwr.acwr == null
+      ? "Building"
+      : acwr.zone === "usual"
+        ? "About usual"
+        : acwr.zone === "lower"
+          ? "Lower than usual"
+          : acwr.zone === "higher"
+            ? "Higher than usual"
+            : "Much higher than usual"
 
   return (
     <Card className="mx-auto w-full max-w-md" data-testid="garmin-acwr-chart">
       <CardHeader className="space-y-3 pb-3">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-base">Training Load (ACWR)</CardTitle>
+          <CardTitle className="text-base">Training load: recent vs base</CardTitle>
           <Badge variant="outline">{zoneLabel}</Badge>
         </div>
 
         <GarminSyncStatusBar lastSyncAt={lastSyncAt} onRefresh={onRefresh} isRefreshing={isRefreshing} />
 
         <p className="text-xs text-muted-foreground">
-          Acute vs chronic load may indicate current strain, based on 4 weeks of data.
+          Recent load (7-day) against your base (42-day), from Garmin runs with heart rate.
+          {acwr.thresholdSource === "estimated" ? " Your threshold heart rate is estimated from your own runs." : ""}
         </p>
       </CardHeader>
 
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge className="bg-amber-100 text-amber-800" data-testid="garmin-acwr-danger-zone">
-            Danger zone &gt; 1.5
-          </Badge>
           <Badge variant="secondary" className="text-xs">
             {resolvedConfidenceBadge}
           </Badge>
@@ -102,17 +101,11 @@ export function GarminAcwrChart({
 
               <Tooltip
                 formatter={(value: number, name: string) => {
-                  if (name === "acwr") return [value?.toFixed?.(2) ?? value, "ACWR"]
-                  return [Math.round(value ?? 0), name === "acute" ? "Acute" : "Chronic"]
+                  if (name === "acwr") return [value?.toFixed?.(2) ?? value, "Load ratio"]
+                  return [Math.round(value ?? 0), name === "acute" ? "Recent load" : "Base"]
                 }}
-                labelFormatter={(label) => `Week of ${formatShortDate(String(label))}`}
+                labelFormatter={(label) => formatShortDate(String(label))}
               />
-
-              <ReferenceArea yAxisId="ratio" y1={0} y2={0.8} fill="#dbeafe" fillOpacity={0.3} />
-              <ReferenceArea yAxisId="ratio" y1={0.8} y2={1.3} fill="#dcfce7" fillOpacity={0.3} />
-              <ReferenceArea yAxisId="ratio" y1={1.3} y2={1.5} fill="#fef3c7" fillOpacity={0.35} />
-              <ReferenceArea yAxisId="ratio" y1={1.5} y2={2.2} fill="#fee2e2" fillOpacity={0.35} />
-              <ReferenceLine yAxisId="ratio" y={1.5} stroke="#dc2626" strokeDasharray="4 4" />
 
               <Line
                 yAxisId="load"
@@ -146,13 +139,9 @@ export function GarminAcwrChart({
           </ResponsiveContainer>
         </div>
 
-        <details className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-          <summary className="cursor-pointer font-medium">Load disclaimer</summary>
-          <p className="mt-2">
-            This chart may indicate load risk, not injury certainty. Consider easier training when ACWR stays high.
-            This is not medical advice.
-          </p>
-        </details>
+        <p className="text-xs text-muted-foreground" data-testid="garmin-acwr-insight">
+          {acwr.insight}
+        </p>
       </CardContent>
     </Card>
   )

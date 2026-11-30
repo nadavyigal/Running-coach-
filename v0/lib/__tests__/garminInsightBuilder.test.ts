@@ -58,7 +58,7 @@ describe("garminInsightBuilder", () => {
     const context: GarminCoachContext = {
       lastSyncAt: "2h ago",
       readiness: { score: 84, label: "Ready to Train", confidence: "high" },
-      load7d: { acwr: 1.1, zone: "sweet", weeklyKm: 42 },
+      load7d: { acwr: 1.1, zone: "usual", weeklyKm: 42 },
       load28d: { avgWeeklyKm: 38, trend: "building" },
       sleep7dAvg: 7.2,
       lastWorkouts: Array.from({ length: 12 }, (_, index) => ({

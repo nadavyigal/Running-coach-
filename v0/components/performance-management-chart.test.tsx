@@ -15,15 +15,15 @@ describe('PerformanceManagementChart', () => {
     vi.unstubAllGlobals()
   })
 
-  it('labels the lines as plain averages and makes no fitness or form claim', async () => {
-    mockPoints([{ date: '2026-11-28', acuteLoad7dAvg: 40, chronicLoad28dAvg: 35, loadBalance: -5 }])
+  it('uses our own names and makes no fitness, form or risk claim', async () => {
+    mockPoints([{ date: '2026-11-28', base: 35, recentLoad: 40, freshness: -5, loadRatio: 1.14 }])
 
     const { container } = render(<PerformanceManagementChart userId={42} days={30} />)
 
-    expect(await screen.findByText(/plain average of daily heart-rate load/)).toBeTruthy()
-    expect(screen.getByText('Training load: 7-day vs 28-day average')).toBeTruthy()
+    expect(await screen.findByText(/Base is your load over about six weeks/)).toBeTruthy()
+    expect(screen.getByText('Training load: base and recent load')).toBeTruthy()
     const text = container.textContent ?? ''
-    expect(text).not.toMatch(/PMC|CTL|ATL|TSB|Fitness|Fatigue|Form|Fresh|Tired|Optimal/)
+    expect(text).not.toMatch(/PMC|CTL|ATL|TSB|Fitness|Fatigue|Form\b|Tired|Optimal|risk|Danger/)
   })
 
   it('says what data is needed when there is none', async () => {
@@ -31,6 +31,6 @@ describe('PerformanceManagementChart', () => {
 
     render(<PerformanceManagementChart userId={42} days={30} />)
 
-    expect(await screen.findByText(/needs Garmin activities with heart rate/)).toBeTruthy()
+    expect(await screen.findByText(/needs Garmin runs with heart rate/)).toBeTruthy()
   })
 })

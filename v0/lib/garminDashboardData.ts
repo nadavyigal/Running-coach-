@@ -386,24 +386,18 @@ function buildConfidenceBadge(readinessDays: GarminReadinessDay[], confidence: G
 }
 
 function buildAcwrTimeline(acwr: GarminAcwrMetrics, dates28: string[]): GarminAcwrTimelinePoint[] {
-  const timeline: GarminAcwrTimelinePoint[] = []
-
-  for (let index = 0; index < dates28.length; index += 1) {
-    const acuteWindow = acwr.dailyLoads28d.slice(Math.max(0, index - 6), index + 1)
-    const chronicWindow = acwr.dailyLoads28d.slice(Math.max(0, index - 27), index + 1)
-    const acute = round(mean(acuteWindow), 2)
-    const chronic = round(mean(chronicWindow), 2)
-    const value = chronic > 0 ? round(acute / chronic, 3) : null
-
-    timeline.push({
-      date: dates28[index] ?? shiftIsoDate(dates28[0] ?? new Date().toISOString().slice(0, 10), index),
-      acute,
-      chronic,
-      acwr: value,
-    })
-  }
-
-  return timeline
+  const byDate = new Map(acwr.timeline28.map((point) => [point.date, point]))
+  return dates28.map((date) => {
+    const point = byDate.get(date)
+    if (!point) return { date, acute: 0, chronic: 0, acwr: null }
+    // acute/chronic keep their field names for the chart; they now carry recent load and base (EWMA).
+    return {
+      date,
+      acute: round(point.recent, 2),
+      chronic: round(point.base, 2),
+      acwr: point.base > 0 && point.ratio != null ? round(point.ratio, 3) : null,
+    }
+  })
 }
 
 export async function loadGarminDashboardData(userId: number): Promise<GarminDashboardData> {

@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { Worker, type Job } from 'bullmq'
-import { computeGarminAcwrMetrics } from '@/lib/garminAcwr'
+import { computeGarminAcwrMetrics, GARMIN_LOAD_HISTORY_DAYS } from '@/lib/garminAcwr'
 import { extractGarminBodyBatteryTimeseries } from '@/lib/garminBodyBattery'
 import { computeGarminReadiness } from '@/lib/garminReadinessComputer'
 import { extractGarminWellnessDays, type GarminDailyMetricsRow } from '@/lib/garminWellnessExtractor'
@@ -45,7 +45,6 @@ export interface GarminDeriveJobResult {
 }
 
 const WINDOW_DAYS = 28
-const DEFAULT_ACWR_THRESHOLD_HR = 170
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000
 
 function parseRedisConnection(): QueueConnection | null {
@@ -87,13 +86,6 @@ function shiftIsoDate(dateIso: string, deltaDays: number): string {
   return new Date(parsed + deltaDays * MILLISECONDS_PER_DAY).toISOString().slice(0, 10)
 }
 
-function parseThresholdHeartRate(): number {
-  const raw = process.env.GARMIN_ACWR_THRESHOLD_HR?.trim()
-  const parsed = raw ? Number(raw) : NaN
-  if (Number.isFinite(parsed) && parsed > 0) return parsed
-  return DEFAULT_ACWR_THRESHOLD_HR
-}
-
 async function resolveTargetUsers(payload: GarminDeriveJobPayload): Promise<number[]> {
   if (payload.userId != null) return [payload.userId]
   if (payload.garminUserId) {
@@ -111,7 +103,8 @@ async function fetchGarminWindowData(params: {
 }> {
   const { userId, endDate } = params
   const startDate = shiftIsoDate(endDate, -(WINDOW_DAYS - 1))
-  const startDateIso = `${startDate}T00:00:00.000Z`
+  // Base (42-day) and the threshold estimate need a longer activity history than wellness.
+  const activityStartIso = `${shiftIsoDate(endDate, -(GARMIN_LOAD_HISTORY_DAYS - 1))}T00:00:00.000Z`
   const endDateIso = `${endDate}T23:59:59.999Z`
 
   const supabase = createAdminClient()
@@ -120,7 +113,7 @@ async function fetchGarminWindowData(params: {
       .from('garmin_activities')
       .select('activity_id,start_time,duration_s,avg_hr,distance_m')
       .eq('user_id', userId)
-      .gte('start_time', startDateIso)
+      .gte('start_time', activityStartIso)
       .lte('start_time', endDateIso),
     supabase
       .from('garmin_daily_metrics')
@@ -151,7 +144,6 @@ async function computeAndPersistForUser(params: {
   const { userId, payload } = params
   const nowIso = new Date().toISOString()
   const dateIso = nowIso.slice(0, 10)
-  const thresholdHeartRate = parseThresholdHeartRate()
 
   const { activities, dailyRows } = await fetchGarminWindowData({
     userId,
@@ -160,7 +152,8 @@ async function computeAndPersistForUser(params: {
 
   const acwr = computeGarminAcwrMetrics({
     endDate: dateIso,
-    thresholdHeartRate,
+    // No global default: the threshold is estimated from this runner's own runs.
+    thresholdHeartRate: null,
     activities: activities.map((activity) => ({
       startTime: activity.start_time ?? dateIso,
       durationSeconds: activity.duration_s,

@@ -328,7 +328,7 @@ async function seedGarminDashboardData(page: Page): Promise<void> {
 }
 
 test.describe("PR05 Garmin UX dashboards", () => {
-  test("renders readiness, chart danger zone, and sync freshness with mocked IndexedDB data", async ({ page }) => {
+  test("renders readiness, training load chart, and sync freshness with mocked IndexedDB data", async ({ page }) => {
     let syncCalls = 0
 
     await page.route("**/api/garmin/sync**", async (route) => {
@@ -366,7 +366,7 @@ test.describe("PR05 Garmin UX dashboards", () => {
     await expect(readinessSyncStatus).toContainText("2h ago")
 
     await page.getByTestId("garmin-readiness-details-toggle").click()
-    await expect(page.getByTestId("garmin-acwr-danger-zone")).toBeVisible()
+    await expect(page.getByTestId("garmin-acwr-insight")).toBeVisible()
 
     await readinessSyncStatus.getByTestId("garmin-sync-refresh-button").click()
 

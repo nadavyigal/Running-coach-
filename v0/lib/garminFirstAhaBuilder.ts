@@ -86,7 +86,7 @@ export function buildGarminFirstAhaResult(params: {
         ...(analysis.longestRunLabel ? { longestRunLabel: analysis.longestRunLabel } : {}),
         acwrLabel: analysis.acwrLabel,
         weeklyDistanceTrend:
-          analysis.acwr.zone === 'elevated' || analysis.acwr.zone === 'high'
+          analysis.acwr.zone === 'higher' || analysis.acwr.zone === 'much_higher'
             ? 'Recent volume trending up'
             : 'Recent volume looks steady',
       },

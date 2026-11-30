@@ -49,7 +49,15 @@ describe('buildGarminFirstAhaResult', () => {
   })
 
   it('produces yellow guardrails for elevated load', () => {
+    // Steady 50-minute runs a few weeks back give a threshold heart-rate estimate (no global default).
+    const baseRuns = [-24, -20, -16, -12].map((offset) => ({
+      completedAt: `${shiftIsoDate(endDate, offset)}T07:00:00.000Z`,
+      durationSeconds: 3000,
+      distanceMeters: 9000,
+      averageHeartRate: 168,
+    }))
     const spikeRuns = [
+      ...baseRuns,
       ...buildRuns(endDate, 5, 1),
       ...Array.from({ length: 3 }, (_, index) => ({
         completedAt: `${shiftIsoDate(endDate, -index)}T07:00:00.000Z`,
@@ -174,7 +182,15 @@ describe('computeGuardrails', () => {
       monotony7d: 1,
       strain7d: 100,
       weeklyVolumeMeters7d: 10000,
-      zone: 'sweet_zone' as const,
+      zone: 'usual' as const,
+      recentLoad: 100,
+      baseLoad: 100,
+      freshness: 0,
+      weeklyRamp: 0,
+      thresholdHeartRate: 170,
+      thresholdSource: 'estimated' as const,
+      loadMethodCounts: { pace: 0, heart_rate: 4, rpe: 0, none: 0 },
+      timeline28: [],
       evidence: { dataPointsUsed: 4, missingDays: 0, confidence: 'high' as const, flags: [], userExplanation: '' },
       flags: [],
       insight: '',

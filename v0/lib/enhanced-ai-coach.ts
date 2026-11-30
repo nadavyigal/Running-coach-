@@ -122,11 +122,12 @@ function toRelativeTime(dateIso: string | null | undefined): string | undefined 
   return `${Math.floor(diffHours / 24)}d ago`
 }
 
+// Descriptive only; matches AcwrZone in lib/garminAcwr.ts. Not an injury-risk scale.
 function acwrToZone(acwr: number): string {
-  if (acwr < 0.8) return "underload"
-  if (acwr <= 1.3) return "sweet"
-  if (acwr <= 1.5) return "elevated"
-  return "high-risk"
+  if (acwr < 0.8) return "lower"
+  if (acwr < 1.3) return "usual"
+  if (acwr < 1.5) return "higher"
+  return "much_higher"
 }
 
 function readinessLabel(score: number): string {
