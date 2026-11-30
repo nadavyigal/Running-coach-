@@ -16,6 +16,14 @@ export interface GarminActivityLoadSample {
   averageHeartRate?: number | null
   thresholdHeartRate?: number | null
   distanceMeters?: number | null
+  /** Garmin sport key when known. Only runs feed the threshold estimate. */
+  sport?: string | null
+}
+
+function isRunningSport(sport: string | null | undefined): boolean {
+  // Unknown sport (older rows) still counts; a known non-running sport never sets the running threshold.
+  if (sport == null || sport.trim() === '') return true
+  return sport.toLowerCase().includes('run')
 }
 
 export interface ComputeGarminAcwrInput {
@@ -190,7 +198,7 @@ function computeGarminLoadSeries(input: ComputeGarminAcwrInput, endDate: string)
 
   const provided = toNumber(input.thresholdHeartRate)
   const estimate = estimateThresholds(
-    inWindow.map((activity) => ({
+    inWindow.filter((activity) => isRunningSport(activity.sport)).map((activity) => ({
       movingSeconds: toNumber(activity.durationSeconds) ?? 0,
       distanceMeters: toNumber(activity.distanceMeters) ?? 0,
       averageHR: toNumber(activity.averageHeartRate),

@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
 
   const { data, error } = await supabase
     .from('garmin_activities')
-    .select('start_time, duration_s, avg_hr, distance_m')
+    .select('start_time, duration_s, avg_hr, distance_m, sport')
     .eq('user_id', userId)
     .eq('auth_user_id', user.id)
     .gte('start_time', rangeStart.toISOString())
@@ -63,6 +63,7 @@ export async function GET(request: NextRequest) {
       durationSeconds: typeof row.duration_s === 'number' ? row.duration_s : null,
       averageHeartRate: typeof row.avg_hr === 'number' ? row.avg_hr : null,
       distanceMeters: typeof row.distance_m === 'number' ? row.distance_m : null,
+      sport: typeof row.sport === 'string' ? row.sport : null,
     }))
 
   // Run load (100 = one hour at threshold) with the threshold heart rate estimated from

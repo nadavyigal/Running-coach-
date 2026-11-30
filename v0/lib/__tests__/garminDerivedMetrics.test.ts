@@ -53,6 +53,14 @@ describe('computeGarminAcwrMetrics', () => {
     expect(result.flags.some((flag) => flag.startsWith('No threshold heart rate yet'))).toBe(true)
   })
 
+  it('ignores non-running sports when estimating the running threshold', () => {
+    const rides = steadyRuns(10, 175).map((ride) => ({ ...ride, sport: 'cycling' }))
+    const runs = steadyRuns(4, 165).map((run) => ({ ...run, sport: 'running' }))
+    const result = computeGarminAcwrMetrics({ activities: [...rides, ...runs], endDate })
+
+    expect(result.thresholdHeartRate).toBe(165)
+  })
+
   it('prefers a threshold the runner provided over the estimate', () => {
     const result = computeGarminAcwrMetrics({ activities: steadyRuns(14, 160), endDate, thresholdHeartRate: 170 })
 

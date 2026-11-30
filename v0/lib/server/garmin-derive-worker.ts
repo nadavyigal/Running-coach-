@@ -26,6 +26,7 @@ interface GarminActivityRow {
   duration_s: number | null
   avg_hr: number | null
   distance_m: number | null
+  sport?: string | null
 }
 
 export interface GarminDeriveRunSummary {
@@ -111,7 +112,7 @@ async function fetchGarminWindowData(params: {
   const [activitiesQuery, dailyQuery] = await Promise.all([
     supabase
       .from('garmin_activities')
-      .select('activity_id,start_time,duration_s,avg_hr,distance_m')
+      .select('activity_id,start_time,duration_s,avg_hr,distance_m,sport')
       .eq('user_id', userId)
       .gte('start_time', activityStartIso)
       .lte('start_time', endDateIso),
@@ -159,6 +160,7 @@ async function computeAndPersistForUser(params: {
       durationSeconds: activity.duration_s,
       averageHeartRate: activity.avg_hr,
       distanceMeters: activity.distance_m,
+      sport: activity.sport ?? null,
     })),
   })
 
