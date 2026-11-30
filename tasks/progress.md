@@ -1,3 +1,12 @@
+# 2026-11-30: Stage 3, training analytics spec (docs only)
+
+Current Phase: Analytics program Stage 3; spec draft PR open; Stage 4 waits on decisions D6, D7, D8 (and D11 names).
+Active Story: specs/runsmart-training-analytics.md: metric catalogue with buckets, one load model on one scale, slice 1, debrief rule, neutral names.
+Next Recommended Story: Stage 4 slice 1 (threshold anchors, run load, EWMA trends, best efforts, hill-adjusted pace, debrief inputs).
+Blockers: Nadav decides D6 load model, D7 anchor, D8 compute location. Server columns wait for the migration freeze.
+Last Validation: Docs only; code claims checked at web 146cb463 and iOS af21bea; sources listed in spec Section 9.
+Last Updated: 2026-11-30
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.
