@@ -110,7 +110,7 @@ One definition, one scale, computed the same way everywhere:
 - **Per-run method** (D6 decides the order; recommended order shown), stored with the run as `load_method`:
   1. `pace`: hours × (hill-adjusted speed ÷ threshold speed)² × 100. Outdoor GPS runs with a threshold pace.
   2. `heart_rate`: hours × (avg HR ÷ threshold HR)² × 100 in slice 1; time-in-zone weighting once streams exist (bucket B). Treadmill, trail, or no threshold pace.
-  3. `rpe`: minutes × RPE mapped to the same scale: RPE 7 ("threshold-ish") for 60 minutes = 100. So load = hours × (RPE ÷ 7)² × 100. Runner-reported RPE only.
+  3. `rpe`: minutes × RPE mapped to the same scale: RPE 7 ("threshold-ish") for 60 minutes = 100. So load = hours × (RPE ÷ 7)² × 100. Runner-reported RPE only. **This mapping is a proposal, not a published scale.** Stage 4 must check it against runs that have both RPE and a pace or HR load (expect the same run to land within about 20 % across methods) and adjust the anchor before shipping.
   4. `none`: no inputs. The run counts toward volume, not load, and the UI says "no load: add effort or set a threshold".
 - **Trends:** Base/Recent load/Freshness from daily sums of run load, EWMA as in 3.3. Rolling sums, the ÷4 chronic and the fixed bpm bands are removed.
 - **Shared test vectors:** one JSON fixture file (inputs → expected outputs, about 30 cases, including missing inputs) copied byte-identical into both repos (`v0/lib/analytics/fixtures/load-vectors.json`, `IOS RunSmart appTests/Fixtures/load-vectors.json`) with a drift check like the migration mirror check. Swift and TypeScript implementations both run it. This is what keeps the numbers equal.
