@@ -54,7 +54,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to fetch training load' }, { status: 500 })
   }
 
-  // These are rolling means of daily heart-rate load (lib/garminAcwr.ts), not
+  // These are rolling means of daily load (lib/garminAcwr.ts): activity time,
+  // scaled by heart rate when available, time only when not. They are not
   // exponentially weighted fitness/fatigue values. Name them for what they are.
   const timeline = (data ?? []).map((entry) => {
     const acuteLoad7dAvg = typeof entry.acute_load_7d === 'number' ? entry.acute_load_7d : null

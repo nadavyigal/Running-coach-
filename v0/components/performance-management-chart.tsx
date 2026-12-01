@@ -31,13 +31,19 @@ export const LOAD_SERIES_LABELS: Record<string, string> = {
   loadBalance: '28-day minus 7-day',
 }
 
+export const LOAD_EXPLAINER =
+  'Load is the time of each Garmin activity (all sports), scaled by heart rate when Garmin has it. Activities without heart rate count by time only. Each line is a plain average of that daily load. When the 7-day average is above the 28-day average, your recent load is higher than usual.'
+
 function seriesLabel(name: string | number): string {
   return LOAD_SERIES_LABELS[String(name)] ?? String(name)
 }
 
-// Shows the 7-day and 28-day rolling averages of daily heart-rate load from
-// Garmin activities of any sport. These are plain averages, not fitness/fatigue models, so the
-// chart makes no fresh/tired verdict. A real model comes in analytics Stage 4.
+// Shows the 7-day and 28-day rolling averages of daily training load from Garmin
+// activities of any sport. Load is activity time, scaled by heart rate when it is
+// available; activities without heart rate count by time alone
+// (computeInternalLoad in lib/garminAcwr.ts). These are plain averages, not
+// fitness/fatigue models, so the chart makes no fresh/tired verdict. A real model
+// comes in analytics Stage 4.
 export function PerformanceManagementChart({ userId, days = 90 }: { userId: number; days?: number }) {
   const [points, setPoints] = useState<LoadPoint[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -85,7 +91,7 @@ export function PerformanceManagementChart({ userId, days = 90 }: { userId: numb
           <p className="text-sm text-foreground/60">Loading training load...</p>
         ) : points.length === 0 ? (
           <p className="text-sm text-foreground/60">
-            No training load yet. This chart needs Garmin activities with heart rate.
+            No training load yet. This chart fills in once your Garmin activities sync.
           </p>
         ) : (
           <>
@@ -112,8 +118,7 @@ export function PerformanceManagementChart({ userId, days = 90 }: { userId: numb
               </ResponsiveContainer>
             </div>
             <p className="text-xs text-foreground/70">
-              Each line is a plain average of daily heart-rate load from your Garmin activities (all sports). When the 7-day average is
-              above the 28-day average, your recent load is higher than usual.
+              {LOAD_EXPLAINER}
             </p>
           </>
         )}

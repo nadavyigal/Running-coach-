@@ -1,3 +1,12 @@
+# 2026-12-01: Stage 1.5 web, Codex P2 on #198 fixed
+
+Current Phase: Analytics program Stage 1.5 (honest numbers); web PR #198 draft, review fixes pushed.
+Active Story: Load chart copy says activities without heart rate count by time; empty state drops the heart-rate requirement.
+Next Recommended Story: Rebase #200 (Stage 4) on #198, then #196 Garmin route-preservation fix.
+Blockers: None. No migration. Founder review of #198 copy.
+Last Validation: chart + pmc route + derived metrics vitest 9 pass; type-check pass; eslint 0 errors.
+Last Updated: 2026-12-01
+
 # 2026-11-29: Stage 1.5 web, honest training-load chart
 
 Current Phase: Analytics program Stage 1.5 (honest numbers); web PR open, iOS PR alongside.
