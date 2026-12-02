@@ -1,3 +1,12 @@
+# 2026-12-02: Garmin 3b web, stored GPS route survives summary-only updates (#196)
+
+Current Phase: Garmin Stage 1.3b; web PR #196 draft, P1 review fix pushed.
+Active Story: persistGarminSyncSnapshot carries stored telemetry_json.records over a route-less snapshot instead of wiping them.
+Next Recommended Story: Merge order #195 then #196 (progress.md conflict only); then #174 rebase.
+Blockers: None. No migration. Founder go for #174.
+Last Validation: store + garmin integration vitest 33 pass; new test fails without fix; type-check pass; eslint 0 errors.
+Last Updated: 2026-12-02
+
 # 2026-11-29: Stage 1 PR 2, Garmin 3b (nested summary + GPS records)
 
 Current Phase: Analytics program Stage 1 (Garmin Starter fixes); 3c and 3b draft PRs open, 3a-web next.
