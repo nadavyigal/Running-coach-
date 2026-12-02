@@ -1,3 +1,12 @@
+# 2026-12-02: npm audit fix, web main CI green again
+
+Current Phase: Analytics program; #198 and #200 merged to main 2026-12-02; dependency audit PR open.
+Active Story: Fix audit-ci failure on main: bump minimatch/glob overrides, tar 7.5.24, cross-spawn, ws; allowlist tar v7 advisories.
+Next Recommended Story: Capacitor 8+ upgrade to drop the tar allowlist; vitest 4.1.12+ upgrade to drop the vitest allowlist.
+Blockers: Tier 2 (dependencies): needs reviews and founder yes to merge.
+Last Validation: both audit-ci modes pass; eslint 0 errors; tsc and type-check pass; vitest 10 shards 1552 pass; build pass.
+Last Updated: 2026-12-02
+
 # 2026-12-01: Stage 1.5 web, Codex P2 on #198 fixed
 
 Current Phase: Analytics program Stage 1.5 (honest numbers); web PR #198 draft, review fixes pushed.
