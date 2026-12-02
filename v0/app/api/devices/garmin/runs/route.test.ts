@@ -4,6 +4,11 @@ const getGarminOAuthStateMock = vi.hoisted(() => vi.fn())
 const queryResultMock = vi.hoisted(() => vi.fn())
 const loggerMock = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }))
 
+// #191 switches this route off for users (lib/server/garmin-route-guard.ts, covered by
+// garmin-route-guard.test.ts). These tests keep the code behind the switch working for
+// when Garmin goes live again, so the switch is turned off here.
+vi.mock('@/lib/server/garmin-route-guard', () => ({ blockGarminRoute: () => null }))
+
 vi.mock('@/lib/server/garmin-oauth-store', () => ({
   getGarminOAuthState: getGarminOAuthStateMock,
 }))

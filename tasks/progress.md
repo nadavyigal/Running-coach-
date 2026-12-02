@@ -1,8 +1,8 @@
 # 2026-12-02: User-memory backup bound to an authorized owner (#191)
 
-Current Phase: API hardening on RunSmart web; #191 draft rebased on main with the P1 owner fix.
+Current Phase: API hardening on RunSmart web; #191 draft now stacked on #190 (rebased on main) with the P1 owner fix.
 Active Story: Backup row key from Supabase session, or SHA-256 of a 256-bit signed-out key sent in a header; device id ignored.
-Next Recommended Story: Two reviews at #191 head; then the Vercel running-coach Supabase key fix for Garmin.
+Next Recommended Story: Merge #190 then #191; two reviews at #191 head; then the running-coach Supabase key fix.
 Blockers: Old device-id backups unreachable by design; founder decides cleanup. Needs founder yes to merge.
 Last Validation: full web vitest 197 files/1585 tests pass; type-check 0; eslint 0 errors.
 Last Updated: 2026-12-02
