@@ -1,3 +1,12 @@
+# 2026-12-02: tar 8 override, node-tar allowlist removed
+
+Current Phase: Dependency hygiene after #201; draft PR forces tar 8 under @capacitor/cli.
+Active Story: npm override tar ^8.0.5; drop 17 node-tar GHSA ids from v0/.audit-ci.jsonc. No Capacitor release uses tar 8.
+Next Recommended Story: vitest 4.1.12+ upgrade to drop the two vitest allowlist ids.
+Blockers: Tier 2 (dependencies): needs reviews and founder yes to merge. Running cap now needs Node 22.12+.
+Last Validation: audit-ci both modes pass; eslint 0 errors; tsc, type-check, build pass; vitest 1552 pass; cap sync and simulator build pass.
+Last Updated: 2026-12-02
+
 # 2026-12-02: npm audit fix, web main CI green again
 
 Current Phase: Analytics program; #198 and #200 merged to main 2026-12-02; dependency audit PR open.
