@@ -3,8 +3,10 @@ import type { Goal, Plan, Route, Run, User, Workout } from '@/lib/db'
 import { db } from '@/lib/db'
 import { dbUtils } from '@/lib/dbUtils'
 import { logger } from '@/lib/logger'
+import { USER_MEMORY_KEY_HEADER, USER_MEMORY_KEY_PATTERN } from '@/lib/userMemoryKey'
 
 const DEVICE_ID_KEY = 'runsmart_device_id'
+const MEMORY_KEY_STORAGE_KEY = 'runsmart_user_memory_key'
 const SNAPSHOT_VERSION = 1
 const RUN_LIMIT = 200
 
@@ -83,6 +85,37 @@ export const getDeviceId = (): string | null => {
   }
 }
 
+// Secret that proves ownership of a signed-out backup (see app/api/user-memory/route.ts).
+// Used only for that route, never sent in a URL. No weak fallback: without
+// crypto.getRandomValues there is no signed-out backup.
+export const getUserMemoryKey = (): string | null => {
+  if (typeof window === 'undefined') return null
+
+  try {
+    const existing = window.localStorage.getItem(MEMORY_KEY_STORAGE_KEY)
+    if (existing && USER_MEMORY_KEY_PATTERN.test(existing)) return existing
+
+    if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') return null
+    const bytes = new Uint8Array(32)
+    crypto.getRandomValues(bytes)
+    const generated = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    window.localStorage.setItem(MEMORY_KEY_STORAGE_KEY, generated)
+    return generated
+  } catch (error) {
+    logger.warn('[user-memory] Failed to access localStorage for backup key:', error)
+    return null
+  }
+}
+
+// Signed-in requests are identified by the Supabase session cookie, which a
+// same-origin fetch sends on its own. The key header covers signed-out use.
+const userMemoryHeaders = (): Record<string, string> => {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const memoryKey = getUserMemoryKey()
+  if (memoryKey) headers[USER_MEMORY_KEY_HEADER] = memoryKey
+  return headers
+}
+
 const summarizeSnapshot = (user: User, plan: Plan | null, workouts: Workout[], routes: Route[], runs: Run[]): UserMemorySummary => {
   const completedWorkouts = workouts.filter((workout) => workout.completed).length
   const lastRun = runs.find((run) => run.completedAt) ?? null
@@ -142,17 +175,14 @@ export const buildUserMemorySnapshot = async (userId: number): Promise<UserMemor
 export const syncUserMemory = async (userId: number): Promise<void> => {
   if (typeof window === 'undefined') return
 
-  const deviceId = getDeviceId()
-  if (!deviceId) return
-
   const snapshot = await buildUserMemorySnapshot(userId)
   if (!snapshot) return
 
   try {
     const response = await fetch('/api/user-memory', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId, userId, snapshot }),
+      headers: userMemoryHeaders(),
+      body: JSON.stringify({ snapshot }),
     })
 
     if (!response.ok) {
@@ -166,13 +196,11 @@ export const syncUserMemory = async (userId: number): Promise<void> => {
 export const restoreUserMemory = async (): Promise<User | null> => {
   if (typeof window === 'undefined') return null
 
-  const deviceId = getDeviceId()
-  if (!deviceId) return null
-
   try {
-    const response = await fetch(`/api/user-memory?deviceId=${encodeURIComponent(deviceId)}`, {
+    const response = await fetch('/api/user-memory', {
       method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
+      headers: userMemoryHeaders(),
+      cache: 'no-store',
     })
 
     if (!response.ok) {
