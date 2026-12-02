@@ -26,8 +26,10 @@
   //   pulled in only by @capacitor/cli 7 (devDependency, needs tar ^7.5.3). The
   //   CLI runs on the founder's Mac to sync the iOS shell; it never ships to
   //   Vercel and only unpacks archives Capacitor itself provides. Reachable only
-  //   if someone runs `cap` on an attacker-supplied archive. Remove these ids
-  //   with the Capacitor 8+ upgrade in its own PR.
+  //   if someone runs `cap` on an attacker-supplied archive. Upgrading Capacitor
+  //   does not help: @capacitor/cli 8.3.7, 9.0.0 and nightly all still need
+  //   tar ^7.5.3 (checked 2026-12-02). Remove these ids when @capacitor/cli
+  //   depends on tar 8 or later.
   "high": true,
   "allowlist": [
     "GHSA-82fw-gwwq-j7x9", "GHSA-qxg6-89mg-rqv8",
