@@ -1,3 +1,21 @@
+# 2026-12-01: Stage 1.5 web, Codex P2 on #198 fixed
+
+Current Phase: Analytics program Stage 1.5 (honest numbers); web PR #198 draft, review fixes pushed.
+Active Story: Load chart copy says activities without heart rate count by time; empty state drops the heart-rate requirement.
+Next Recommended Story: Rebase #200 (Stage 4) on #198, then #196 Garmin route-preservation fix.
+Blockers: None. No migration. Founder review of #198 copy.
+Last Validation: chart + pmc route + derived metrics vitest 9 pass; type-check pass; eslint 0 errors.
+Last Updated: 2026-12-01
+
+# 2026-11-29: Stage 1.5 web, honest training-load chart
+
+Current Phase: Analytics program Stage 1.5 (honest numbers); web PR open, iOS PR alongside.
+Active Story: Garmin details chart relabeled: 7-day and 28-day rolling averages, no CTL/ATL/TSB or fresh/tired verdict; API fields renamed.
+Next Recommended Story: Stage 2: HealthKit background import (iOS Phase 1b).
+Blockers: None. No migration. Real fitness/fatigue model waits for Stage 3 decisions.
+Last Validation: pmc route + chart vitest 3 pass after in-session review fix; type-check pass; eslint clean.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.

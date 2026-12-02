@@ -51,20 +51,23 @@ export async function GET(request: NextRequest) {
 
   if (error) {
     console.error('[api/garmin/pmc] Query failed:', error)
-    return NextResponse.json({ error: 'Failed to fetch PMC metrics' }, { status: 500 })
+    return NextResponse.json({ error: 'Failed to fetch training load' }, { status: 500 })
   }
 
+  // These are rolling means of daily load (lib/garminAcwr.ts): activity time,
+  // scaled by heart rate when available, time only when not. They are not
+  // exponentially weighted fitness/fatigue values. Name them for what they are.
   const timeline = (data ?? []).map((entry) => {
-    const atl = typeof entry.acute_load_7d === 'number' ? entry.acute_load_7d : null
-    const ctl = typeof entry.chronic_load_28d === 'number' ? entry.chronic_load_28d : null
+    const acuteLoad7dAvg = typeof entry.acute_load_7d === 'number' ? entry.acute_load_7d : null
+    const chronicLoad28dAvg = typeof entry.chronic_load_28d === 'number' ? entry.chronic_load_28d : null
     return {
       date: entry.date,
-      atl,
-      ctl,
-      tsb: atl != null && ctl != null ? ctl - atl : null,
+      acuteLoad7dAvg,
+      chronicLoad28dAvg,
+      loadBalance:
+        acuteLoad7dAvg != null && chronicLoad28dAvg != null ? chronicLoad28dAvg - acuteLoad7dAvg : null,
     }
   })
 
-  return NextResponse.json({ points: timeline })
+  return NextResponse.json({ model: 'rolling_mean_7d_28d', source: 'garmin', points: timeline })
 }
-
