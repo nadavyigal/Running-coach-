@@ -1,3 +1,12 @@
+# 2026-12-02: Pause garmin-worker-drain migration as a record (#174, mirror of iOS #243)
+
+Current Phase: Garmin worker paused in production by hand on 2026-12-01 ~16:15 Israel time; #174 keeps the file as a record.
+Active Story: #174 rebased on main; migration guards pg_cron with to_regclass; byte-identical with iOS #243.
+Next Recommended Story: #191 user-memory auth fix, then the Vercel running-coach Supabase key fix.
+Blockers: Do not apply; prod already unscheduled. Timestamp 20261122180000 is older than applied 20261126140919.
+Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op; old file failed without pg_cron.
+Last Updated: 2026-12-02
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.
