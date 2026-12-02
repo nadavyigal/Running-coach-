@@ -1,87 +1,163 @@
+import { createHash } from 'node:crypto'
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const maybeSingleMock = vi.hoisted(() => vi.fn())
-const upsertMock = vi.hoisted(() => vi.fn())
+// Disposable in-memory stand-in for user_memory_snapshots, keyed by device_id.
+// No real database, user or key is touched.
+const table = new Map<string, Record<string, unknown>>()
 const createAdminClientMock = vi.hoisted(() => vi.fn())
+const requireApiUserMock = vi.hoisted(() => vi.fn())
 
+vi.mock('server-only', () => ({}))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: createAdminClientMock }))
+vi.mock('@/lib/api-auth', () => ({ requireApiUser: requireApiUserMock }))
 
 import { GET, PUT } from './route'
 
-const UUID_DEVICE_ID = '3f2b8c1a-9d4e-4f7a-b2c6-1a5e8d0f9b34'
-// lib/userMemory.ts builds this shape when crypto.randomUUID is missing.
-const FALLBACK_DEVICE_ID = '1764150000000-9f3a1c77b2e41'
+const HEADER = 'x-runsmart-memory-key'
+const USER_A = { id: '00000000-0000-4000-8000-00000000000a' }
+const USER_B = { id: '00000000-0000-4000-8000-00000000000b' }
+const KEY_1 = 'a'.repeat(64)
+const KEY_2 = 'b'.repeat(64)
+const LEGACY_DEVICE_ID = '3f2b8c1a-9d4e-4f7a-b2c6-1a5e8d0f9b34'
 
-const REJECTED_DEVICE_IDS = [
-  'garmin_export:12345:activities:abc123',
-  'garmin_export:12345:dailies:0',
-  'test-device',
-  `${UUID_DEVICE_ID}:extra`,
-  '%',
-]
-
-function getRequest(deviceId: string) {
-  return new Request(`http://localhost/api/user-memory?deviceId=${encodeURIComponent(deviceId)}`)
+function signedIn(user: { id: string } | null) {
+  requireApiUserMock.mockResolvedValue(
+    user ? { user } : { response: new Response(null, { status: 401 }) }
+  )
 }
 
-function putRequest(body: unknown) {
+function getRequest(opts: { key?: string; query?: string } = {}) {
+  const headers: Record<string, string> = {}
+  if (opts.key) headers[HEADER] = opts.key
+  return new Request(`http://localhost/api/user-memory${opts.query ?? ''}`, { headers })
+}
+
+function putRequest(body: unknown, key?: string) {
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (key) headers[HEADER] = key
   return new Request('http://localhost/api/user-memory', {
     method: 'PUT',
-    headers: { 'content-type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
   })
 }
 
+async function readSnapshot(res: Response) {
+  expect(res.status).toBe(200)
+  return (await res.json()).snapshot
+}
+
 describe('/api/user-memory', () => {
   beforeEach(() => {
-    maybeSingleMock.mockReset()
-    maybeSingleMock.mockResolvedValue({ data: { snapshot: { version: 1 } }, error: null })
-    upsertMock.mockReset()
-    upsertMock.mockResolvedValue({ error: null })
+    table.clear()
+    requireApiUserMock.mockReset()
+    signedIn(null)
     createAdminClientMock.mockReset()
     createAdminClientMock.mockReturnValue({
       from: () => ({
-        select: () => ({ eq: () => ({ maybeSingle: maybeSingleMock }) }),
-        upsert: upsertMock,
+        select: () => ({
+          eq: (_column: string, value: string) => ({
+            maybeSingle: async () => ({ data: table.get(value) ?? null, error: null }),
+          }),
+        }),
+        upsert: async (row: Record<string, unknown>) => {
+          table.set(String(row.device_id), row)
+          return { error: null }
+        },
       }),
     })
   })
 
-  it.each(REJECTED_DEVICE_IDS)('does not read the row for device id %s', async (deviceId) => {
-    const res = await GET(getRequest(deviceId))
+  describe('signed-in owner', () => {
+    it('another account cannot read the backup', async () => {
+      signedIn(USER_A)
+      await PUT(putRequest({ snapshot: { owner: 'A' } }))
+      expect(await readSnapshot(await GET(getRequest()))).toEqual({ owner: 'A' })
+
+      signedIn(USER_B)
+      expect(await readSnapshot(await GET(getRequest()))).toBeNull()
+    })
+
+    it('another account cannot overwrite the backup, even by sending its ids', async () => {
+      signedIn(USER_A)
+      await PUT(putRequest({ snapshot: { owner: 'A' } }))
+
+      signedIn(USER_B)
+      await PUT(
+        putRequest({ deviceId: `user_memory:auth:${USER_A.id}`, userId: 1, snapshot: { owner: 'B' } })
+      )
+
+      signedIn(USER_A)
+      expect(await readSnapshot(await GET(getRequest()))).toEqual({ owner: 'A' })
+      expect(table.get(`user_memory:auth:${USER_B.id}`)?.snapshot).toEqual({ owner: 'B' })
+    })
+
+    it('uses the session, not a backup key, when both are present', async () => {
+      signedIn(USER_A)
+      await PUT(putRequest({ snapshot: { owner: 'A' } }, KEY_1))
+
+      expect(Array.from(table.keys())).toEqual([`user_memory:auth:${USER_A.id}`])
+    })
+  })
+
+  describe('signed-out backup key', () => {
+    it('a different key cannot read or overwrite the backup', async () => {
+      await PUT(putRequest({ snapshot: { owner: 'key-1' } }, KEY_1))
+
+      expect(await readSnapshot(await GET(getRequest({ key: KEY_2 })))).toBeNull()
+
+      await PUT(putRequest({ snapshot: { owner: 'key-2' } }, KEY_2))
+      expect(await readSnapshot(await GET(getRequest({ key: KEY_1 })))).toEqual({ owner: 'key-1' })
+    })
+
+    it('stores only a hash of the key', async () => {
+      await PUT(putRequest({ snapshot: { owner: 'key-1' } }, KEY_1))
+
+      const digest = createHash('sha256').update(KEY_1).digest('hex')
+      expect(Array.from(table.keys())).toEqual([`user_memory:cap:${digest}`])
+      expect(JSON.stringify(Array.from(table.entries()))).not.toContain(KEY_1)
+    })
+
+    it.each(['', 'short', 'g'.repeat(64), LEGACY_DEVICE_ID, `${KEY_1}0`])(
+      'rejects key %j without touching the table',
+      async (key) => {
+        const getRes = await GET(getRequest({ key }))
+        const putRes = await PUT(putRequest({ snapshot: { version: 1 } }, key))
+
+        expect(getRes.status).toBe(401)
+        expect(putRes.status).toBe(401)
+        expect(createAdminClientMock).not.toHaveBeenCalled()
+      }
+    )
+  })
+
+  describe('client-chosen identifiers', () => {
+    beforeEach(() => {
+      table.set(LEGACY_DEVICE_ID, { device_id: LEGACY_DEVICE_ID, snapshot: { owner: 'legacy' } })
+      table.set('garmin_export:12345:activities:abc', { snapshot: { raw: true } })
+    })
+
+    it('a device id alone reads nothing', async () => {
+      const res = await GET(getRequest({ query: `?deviceId=${LEGACY_DEVICE_ID}` }))
+
+      expect(res.status).toBe(401)
+      expect(createAdminClientMock).not.toHaveBeenCalled()
+    })
+
+    it('a device id in the body cannot overwrite a stored row', async () => {
+      await PUT(putRequest({ deviceId: LEGACY_DEVICE_ID, snapshot: { owner: 'attacker' } }, KEY_2))
+      await PUT(putRequest({ deviceId: 'garmin_export:12345:activities:abc', snapshot: { x: 1 } }, KEY_2))
+
+      expect(table.get(LEGACY_DEVICE_ID)?.snapshot).toEqual({ owner: 'legacy' })
+      expect(table.get('garmin_export:12345:activities:abc')?.snapshot).toEqual({ raw: true })
+    })
+  })
+
+  it('rejects a missing snapshot', async () => {
+    const res = await PUT(putRequest({ snapshot: null }, KEY_1))
 
     expect(res.status).toBe(400)
-    expect(createAdminClientMock).not.toHaveBeenCalled()
-  })
-
-  it.each(REJECTED_DEVICE_IDS)('does not write the row for device id %s', async (deviceId) => {
-    const res = await PUT(putRequest({ deviceId, snapshot: { version: 1 } }))
-
-    expect(res.status).toBe(400)
-    expect(createAdminClientMock).not.toHaveBeenCalled()
-  })
-
-  it('rejects a device id that is not a string', async () => {
-    const res = await PUT(putRequest({ deviceId: 42, snapshot: { version: 1 } }))
-
-    expect(res.status).toBe(400)
-    expect(createAdminClientMock).not.toHaveBeenCalled()
-  })
-
-  it.each([UUID_DEVICE_ID, FALLBACK_DEVICE_ID])('restores the backup for app device id %s', async (deviceId) => {
-    const res = await GET(getRequest(deviceId))
-
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ snapshot: { version: 1 } })
-  })
-
-  it('saves a backup without storing the client-sent userId', async () => {
-    const res = await PUT(putRequest({ deviceId: UUID_DEVICE_ID, userId: 7, snapshot: { version: 1 } }))
-
-    expect(res.status).toBe(200)
-    expect(upsertMock).toHaveBeenCalledTimes(1)
-    const [row] = upsertMock.mock.calls[0] ?? []
-    expect(row.device_id).toBe(UUID_DEVICE_ID)
-    expect(row).not.toHaveProperty('user_id')
+    expect(table.size).toBe(0)
   })
 })

@@ -1,3 +1,12 @@
+# 2026-12-02: User-memory backup bound to an authorized owner (#191)
+
+Current Phase: API hardening on RunSmart web; #191 draft rebased on main with the P1 owner fix.
+Active Story: Backup row key from Supabase session, or SHA-256 of a 256-bit signed-out key sent in a header; device id ignored.
+Next Recommended Story: Two reviews at #191 head; then the Vercel running-coach Supabase key fix for Garmin.
+Blockers: Old device-id backups unreachable by design; founder decides cleanup. Needs founder yes to merge.
+Last Validation: full web vitest 197 files/1585 tests pass; type-check 0; eslint 0 errors.
+Last Updated: 2026-12-02
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.
