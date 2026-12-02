@@ -16,9 +16,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 type LoadPoint = {
   date: string
-  acuteLoad7dAvg: number | null
-  chronicLoad28dAvg: number | null
-  loadBalance: number | null
+  base: number | null
+  recentLoad: number | null
+  freshness: number | null
+  loadRatio: number | null
 }
 
 type LoadApiResponse = {
@@ -26,24 +27,19 @@ type LoadApiResponse = {
 }
 
 export const LOAD_SERIES_LABELS: Record<string, string> = {
-  acuteLoad7dAvg: '7-day average',
-  chronicLoad28dAvg: '28-day average',
-  loadBalance: '28-day minus 7-day',
+  base: 'Base',
+  recentLoad: 'Recent load',
+  freshness: 'Freshness',
 }
-
-export const LOAD_EXPLAINER =
-  'Load is the time of each Garmin activity (all sports), scaled by heart rate when Garmin has it. Activities without heart rate count by time only. Each line is a plain average of that daily load. When the 7-day average is above the 28-day average, your recent load is higher than usual.'
 
 function seriesLabel(name: string | number): string {
   return LOAD_SERIES_LABELS[String(name)] ?? String(name)
 }
 
-// Shows the 7-day and 28-day rolling averages of daily training load from Garmin
-// activities of any sport. Load is activity time, scaled by heart rate when it is
-// available; activities without heart rate count by time alone
-// (computeInternalLoad in lib/garminAcwr.ts). These are plain averages, not
-// fitness/fatigue models, so the chart makes no fresh/tired verdict. A real model
-// comes in analytics Stage 4.
+// Base (42-day) and recent load (7-day) are exponentially weighted run load from
+// Garmin activities with heart rate; freshness is yesterday's base minus yesterday's
+// recent load. 100 load points = one hour at threshold effort. Descriptive only:
+// no good/bad verdict and no risk colours (spec: specs/runsmart-training-analytics.md).
 export function PerformanceManagementChart({ userId, days = 90 }: { userId: number; days?: number }) {
   const [points, setPoints] = useState<LoadPoint[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -84,14 +80,15 @@ export function PerformanceManagementChart({ userId, days = 90 }: { userId: numb
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Training load: 7-day vs 28-day average</CardTitle>
+        <CardTitle className="text-base">Training load: base and recent load</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {isLoading ? (
           <p className="text-sm text-foreground/60">Loading training load...</p>
         ) : points.length === 0 ? (
           <p className="text-sm text-foreground/60">
-            No training load yet. This chart fills in once your Garmin activities sync.
+            No training load yet. This chart needs Garmin runs with heart rate, including one steady 45-75 minute
+            run to estimate your threshold heart rate.
           </p>
         ) : (
           <>
@@ -111,14 +108,15 @@ export function PerformanceManagementChart({ userId, days = 90 }: { userId: numb
                     }}
                   />
                   <Legend formatter={(value) => seriesLabel(value)} />
-                  <Line type="monotone" dataKey="chronicLoad28dAvg" stroke="#2563eb" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="acuteLoad7dAvg" stroke="#dc2626" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="loadBalance" stroke="#16a34a" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="base" stroke="#2563eb" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="recentLoad" stroke="#7c3aed" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="freshness" stroke="#64748b" strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
             <p className="text-xs text-foreground/70">
-              {LOAD_EXPLAINER}
+              Base is your load over about six weeks; recent load is the last week. Freshness below zero means your
+              recent week was heavier than your usual training. Heart-rate threshold is estimated from your own runs.
             </p>
           </>
         )}

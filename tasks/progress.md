@@ -7,6 +7,15 @@ Blockers: None. No migration. Founder review of #198 copy.
 Last Validation: chart + pmc route + derived metrics vitest 9 pass; type-check pass; eslint 0 errors.
 Last Updated: 2026-12-01
 
+# 2026-11-30: Stage 4 web, honest training load (slice 1)
+
+Current Phase: Analytics program Stage 4; web PR stacked on #198; iOS PRs alongside.
+Active Story: Shared load math (lib/analytics + Python reference + vectors); Garmin load uses own threshold HR, EWMA base/recent; danger zone removed.
+Next Recommended Story: Stage 4 iOS core and debrief PRs, then Stage 5 strength and mobility.
+Blockers: Per-run load columns wait for the migration freeze; web pace method needs Garmin samples (follow-up).
+Last Validation: Full web vitest 196 files/1551 tests pass before final edits; targeted 16 files/107 pass after; type-check 0 errors.
+Last Updated: 2026-11-30
+
 # 2026-11-29: Stage 1.5 web, honest training-load chart
 
 Current Phase: Analytics program Stage 1.5 (honest numbers); web PR open, iOS PR alongside.

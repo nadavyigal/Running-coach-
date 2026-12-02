@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-const rows = [
-  { date: '2026-11-27', acute_load_7d: 42.5, chronic_load_28d: 38 },
-  { date: '2026-11-28', acute_load_7d: null, chronic_load_28d: 37.5 },
-]
+const rows = vi.hoisted(() => ({ value: [] as Array<Record<string, unknown>> }))
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -14,26 +11,50 @@ vi.mock('@/lib/supabase/server', () => ({
         select: () => builder,
         eq: () => builder,
         gte: () => builder,
-        order: async () => ({ data: rows, error: null }),
+        order: async () => ({ data: rows.value, error: null }),
       }
       return builder
     },
   }),
 }))
 
+function daysAgo(n: number): string {
+  const d = new Date()
+  d.setUTCHours(7, 0, 0, 0)
+  d.setUTCDate(d.getUTCDate() - n)
+  return d.toISOString()
+}
+
 describe('/api/garmin/pmc', () => {
-  it('returns rolling averages under honest names, with no fitness/fatigue fields', async () => {
+  it('returns base, recent load and freshness with honest names', async () => {
+    // One steady 50-minute run every other day at 160 bpm; the 50-minute runs set the threshold estimate.
+    rows.value = Array.from({ length: 40 }, (_, i) => ({
+      start_time: daysAgo(i * 2),
+      duration_s: 3000,
+      avg_hr: 160,
+      distance_m: 10000,
+    })).reverse()
     const { GET } = await import('./route')
 
     const res = await GET(new NextRequest('http://localhost/api/garmin/pmc?userId=42&days=30'))
     const body = await res.json()
 
     expect(res.status).toBe(200)
-    expect(body.model).toBe('rolling_mean_7d_28d')
-    expect(body.points).toEqual([
-      { date: '2026-11-27', acuteLoad7dAvg: 42.5, chronicLoad28dAvg: 38, loadBalance: -4.5 },
-      { date: '2026-11-28', acuteLoad7dAvg: null, chronicLoad28dAvg: 37.5, loadBalance: null },
-    ])
-    expect(JSON.stringify(body)).not.toMatch(/"(atl|ctl|tsb)"/)
+    expect(body.model).toBe('ewma_42d_7d')
+    expect(body.points).toHaveLength(30)
+    const last = body.points[body.points.length - 1]
+    expect(Object.keys(last).sort()).toEqual(['base', 'date', 'freshness', 'loadRatio', 'recentLoad'])
+    expect(last.base).toBeGreaterThan(0)
+    expect(JSON.stringify(body)).not.toMatch(/"(atl|ctl|tsb|acuteLoad7dAvg)"/)
+  })
+
+  it('returns no points when the runner has no runs', async () => {
+    rows.value = []
+    const { GET } = await import('./route')
+
+    const res = await GET(new NextRequest('http://localhost/api/garmin/pmc?userId=42&days=30'))
+    const body = await res.json()
+
+    expect(body.points).toEqual([])
   })
 })
