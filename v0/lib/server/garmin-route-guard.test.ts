@@ -108,6 +108,16 @@ describe('switched-off Garmin routes', () => {
     30_000
   )
 
+  it('switches off the native connect entry at /garmin/connect', async () => {
+    const { GET } = await import('@/app/garmin/connect/route')
+    const res = await GET(new NextRequest('http://localhost/garmin/connect', { headers: { authorization: 'Bearer not-a-real-token' } }))
+
+    expect(res.status).toBe(503)
+    expect((await res.json()).code).toBe('GARMIN_UNAVAILABLE')
+    expect(createAdminClientMock).not.toHaveBeenCalled()
+    expect(garminCalls()).toEqual([])
+  })
+
   it('classifies every route in the Garmin API folders as switched off or protected', () => {
     const apiDir = path.resolve(__dirname, '../../app/api')
     const found = ['ai/garmin-insights', 'garmin', 'devices/garmin'].flatMap((root) =>

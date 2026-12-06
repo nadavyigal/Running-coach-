@@ -1,3 +1,12 @@
+# 2026-12-06: #191 review fix (cursor/api-auth-gaps-191)
+
+Current Phase: API auth gaps; Garmin client routes switched off. Founder 2026-12-06: keep #191's blanket block, Garmin is out of this test round.
+Active Story: Review (code-reviewer) found the native relay /garmin/connect still open, so a runner could finish Garmin's consent screen and then hit a 503 at /api/devices/garmin/callback. The relay now calls blockGarminRoute() too; guard test covers it.
+Next Recommended Story: Founder yes to merge, then the Supabase service key swap (Nadav).
+Blockers: Founder must type "yes". Open, not fixed: disconnect refuses a legacy connection row with no auth_user_id (fails closed); signed-out user-memory backups keyed by the old raw deviceId become unreachable; garmin-insights GET has no requireApiUser (blocked today, must get one before reopening).
+Last Validation: vitest garmin-route-guard, /garmin/connect and app/api/devices/garmin: 105 of 105 passed; tsc --noEmit clean.
+Last Updated: 2026-12-06
+
 # 2026-12-06: Stage 1 Garmin fixes merging (3c #195, 3b #196 merged; 3a-web #197 next)
 
 Current Phase: Analytics program Stage 1; 3c and 3b merged to main on 2026-12-06, 3a-web merging now.

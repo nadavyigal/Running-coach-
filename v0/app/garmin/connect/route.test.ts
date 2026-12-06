@@ -23,6 +23,8 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }))
 
+vi.mock('@/lib/server/garmin-route-guard', () => ({ blockGarminRoute: () => null }))
+
 vi.mock('@/app/api/devices/garmin/oauth-state', () => ({
   generateSignedState: generateSignedStateMock,
   generateCodeVerifier: generateCodeVerifierMock,
