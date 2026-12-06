@@ -6,6 +6,8 @@ import { resolveGarminOAuthClientId } from '@/lib/server/garmin-credentials';
 import { GARMIN_OAUTH_AUTHORIZE_URL } from '@/lib/server/garmin-endpoints';
 import { generateSignedState, generateCodeVerifier, generateCodeChallenge } from '../oauth-state';
 import { blockGarminRoute } from '@/lib/server/garmin-route-guard';
+import { GARMIN_RETURN_FLAGS, returnFlagForNativeUri, type GarminReturnFlag } from '@/lib/garmin/oauth-return';
+import { resolveRegisteredGarminRedirectUri } from '@/lib/server/garmin-redirect';
 
 // POST - Initiate Garmin OAuth 2.0 PKCE flow (SECURED)
 async function handleGarminConnect(req: ApiRequest) {
@@ -78,6 +80,30 @@ async function handleGarminConnect(req: ApiRequest) {
       }, { status: 400 });
     }
 
+    // Native app: Garmin only accepts the registered HTTPS redirect. Send Garmin
+    // there and let the callback page relay code + state to an allowlisted app URL.
+    let returnFlag: GarminReturnFlag = GARMIN_RETURN_FLAGS.web;
+    let oauthRedirectUri = parsedRedirectUri.toString();
+    if (parsedRedirectUri.protocol === 'runsmart:') {
+      const nativeFlag = returnFlagForNativeUri(parsedRedirectUri.toString());
+      const registeredRedirectUri = resolveRegisteredGarminRedirectUri(req.url);
+      if (!nativeFlag) {
+        return NextResponse.json({
+          success: false,
+          error: 'Invalid redirect URI'
+        }, { status: 400 });
+      }
+      if (!registeredRedirectUri) {
+        logger.error('Garmin registered HTTPS redirect URI could not be resolved');
+        return NextResponse.json({
+          success: false,
+          error: 'Service configuration error'
+        }, { status: 503 });
+      }
+      returnFlag = nativeFlag;
+      oauthRedirectUri = registeredRedirectUri;
+    }
+
     const normalizedAuthUserId = typeof authUserId === 'string' && authUserId.trim().length > 0
       ? authUserId.trim()
       : null;
@@ -102,17 +128,18 @@ async function handleGarminConnect(req: ApiRequest) {
       }, { status: 503 });
     }
 
-    // PKCE: Generate code_verifier (kept server-side in signed state) and code_challenge (sent to Garmin)
+    // PKCE: code_verifier travels only inside the encrypted state; code_challenge goes to Garmin
     const codeVerifier = generateCodeVerifier();
     const codeChallenge = await generateCodeChallenge(codeVerifier);
 
-    // Embed code_verifier securely in the signed state so callback can retrieve it
+    // The state is AES-256-GCM encrypted (see oauth-state.ts)
     const state = generateSignedState(
       userId,
-      parsedRedirectUri.toString(),
+      oauthRedirectUri,
       codeVerifier,
       normalizedAuthUserId,
-      normalizedProfileId
+      normalizedProfileId,
+      returnFlag
     );
 
     // Garmin Connect OAuth 2.0 PKCE authorization URL
@@ -120,7 +147,7 @@ async function handleGarminConnect(req: ApiRequest) {
     const authUrl = new URL(GARMIN_OAUTH_AUTHORIZE_URL);
     authUrl.searchParams.append('client_id', clientId);
     authUrl.searchParams.append('response_type', 'code');
-    authUrl.searchParams.append('redirect_uri', parsedRedirectUri.toString());
+    authUrl.searchParams.append('redirect_uri', oauthRedirectUri);
     // NOTE: Garmin OAuth2 PKCE does not use a scope parameter in the authorization request.
     // Data access is controlled via API Configuration in the Garmin Developer Portal.
     // Ref: https://developerportal.garmin.com/sites/default/files/OAuth2PKCE_2.pdf

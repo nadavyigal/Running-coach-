@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { logger } from '@/lib/logger'
+import { isGarminPullEnabled } from '@/lib/garmin/access-policy'
 import { persistGarminSyncSnapshot } from '@/lib/server/garmin-analytics-store'
 import { GARMIN_HEALTH_API_BASE_URL } from '@/lib/server/garmin-endpoints'
 import { runGarminDeriveForPayload } from '@/lib/server/garmin-derive-worker'
@@ -452,12 +453,20 @@ function dedupeDailiesRows(rawRows: Record<string, unknown>[]): Record<string, u
   return deduped
 }
 
+function assertGarminPullEnabled() {
+  // Backstop: callers already skip pulls on the Starter tier.
+  if (!isGarminPullEnabled()) {
+    throw new Error('Garmin pull endpoints are not available on the Starter tier')
+  }
+}
+
 async function fetchWellnessActivities(
   accessToken: string,
   startTime: number,
   endTime: number,
   mode: 'upload' | 'backfill'
 ): Promise<Record<string, unknown>[]> {
+  assertGarminPullEnabled()
   const source = mode === 'upload' ? 'wellness-upload' : 'wellness-backfill'
   const rawChunks: Record<string, unknown>[] = []
   let windowStart = startTime
@@ -500,6 +509,7 @@ async function fetchWellnessSleep(
   endTime: number,
   mode: 'upload' | 'backfill'
 ): Promise<Record<string, unknown>[]> {
+  assertGarminPullEnabled()
   const source = mode === 'upload' ? 'sleep-upload' : 'sleep-backfill'
   const rawChunks: Record<string, unknown>[] = []
   let windowStart = startTime
@@ -542,6 +552,7 @@ async function fetchWellnessDailies(
   endTime: number,
   mode: 'upload' | 'backfill'
 ): Promise<Record<string, unknown>[]> {
+  assertGarminPullEnabled()
   const source = mode === 'upload' ? 'dailies-upload' : 'dailies-backfill'
   const rawChunks: Record<string, unknown>[] = []
   let windowStart = startTime
@@ -1458,8 +1469,15 @@ export async function runGarminSyncForUser(params: {
     let activitiesForSync = uniqueActivities
     const hasWebhookActivityRows = filteredActivities.length > 0
     let fallbackFailureNotice: string | null = null
+    // Starter tier is push only: never fall back to Garmin pull/backfill endpoints.
+    const pullEnabled = isGarminPullEnabled()
 
-    if (activitiesForSync.length === 0 && !hasWebhookActivityRows && permissions.includes('ACTIVITY_EXPORT')) {
+    if (
+      pullEnabled &&
+      activitiesForSync.length === 0 &&
+      !hasWebhookActivityRows &&
+      permissions.includes('ACTIVITY_EXPORT')
+    ) {
       try {
         const fallbackAccessToken = await getValidGarminAccessToken(userId)
         const fallbackResult = await fetchRecentGarminActivities(
@@ -1548,7 +1566,7 @@ export async function runGarminSyncForUser(params: {
     let dailies = datasets.dailies
     if (dailies.length > 0) {
       missingDatasetsSet.delete('dailies')
-    } else if (permissions.includes('HEALTH_EXPORT')) {
+    } else if (pullEnabled && permissions.includes('HEALTH_EXPORT')) {
       try {
         const fallbackAccessToken = await getValidGarminAccessToken(userId)
         const fallbackDailies = await fetchRecentGarminDailies(
@@ -1608,7 +1626,7 @@ export async function runGarminSyncForUser(params: {
 
     if (sleep.length > 0) {
       missingDatasetsSet.delete('sleeps')
-    } else if (permissions.includes('HEALTH_EXPORT')) {
+    } else if (pullEnabled && permissions.includes('HEALTH_EXPORT')) {
       try {
         const fallbackAccessToken = await getValidGarminAccessToken(userId)
         const fallbackSleep = await fetchRecentGarminSleep(

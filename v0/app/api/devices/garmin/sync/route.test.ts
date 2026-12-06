@@ -162,6 +162,51 @@ describe('/api/devices/garmin/sync', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+  })
+
+  it('makes no Garmin pull or backfill request on the Starter tier, even with empty webhook feeds', async () => {
+    readRowsMock.mockResolvedValue({ ok: true, storeAvailable: true, rows: [] })
+
+    const requestedPaths: string[] = []
+    const fetchMock = vi.fn((url: RequestInfo | URL) => {
+      const parsed = new URL(String(url))
+      requestedPaths.push(parsed.pathname)
+      if (parsed.pathname.endsWith('/wellness-api/rest/user/permissions')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify(['ACTIVITY_EXPORT', 'HEALTH_EXPORT', 'HISTORICAL_DATA_EXPORT']),
+            { status: 200 }
+          )
+        )
+      }
+      if (parsed.pathname.endsWith('/wellness-api/rest/user/id')) {
+        return Promise.resolve(new Response(JSON.stringify({ userId: 'garmin-user-1' }), { status: 200 }))
+      }
+      return Promise.resolve(new Response('[]', { status: 200 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { runGarminSyncForUser } = await loadRoute()
+    for (const trigger of ['manual', 'nightly', 'incremental', 'backfill'] as const) {
+      const result = await runGarminSyncForUser({
+        userId: 42,
+        options: {
+          trigger,
+          enforceRateLimit: false,
+          defaultLookbackDays: 7,
+          activityLookbackDays: 7,
+          sinceIso: null,
+        },
+      })
+      expect(result.status).toBe(200)
+    }
+
+    const pullPaths = requestedPaths.filter((path) =>
+      /\/wellness-api\/rest\/(backfill\/)?(activities|sleeps|dailies)$/.test(path)
+    )
+    expect(pullPaths).toEqual([])
+    expect(storeGarminExportRowsMock).not.toHaveBeenCalled()
   })
 
   it('returns catalog using Garmin permissions and stored export rows', async () => {
@@ -455,7 +500,8 @@ describe('/api/devices/garmin/sync', () => {
     expect(runGarminDeriveForPayloadMock).toHaveBeenCalledTimes(1)
   })
 
-  it('falls back to direct Garmin activity pull when webhook activity rows are empty', async () => {
+  it('falls back to direct Garmin activity pull when webhook activity rows are empty (enterprise tier)', async () => {
+    vi.stubEnv('GARMIN_ACCESS_TIER', 'enterprise')
     readRowsMock.mockResolvedValue({
       ok: true,
       storeAvailable: true,
@@ -534,7 +580,8 @@ describe('/api/devices/garmin/sync', () => {
     ).toBe(true)
   })
 
-  it('falls back to direct Garmin sleep pull when webhook sleep rows are empty', async () => {
+  it('falls back to direct Garmin sleep pull when webhook sleep rows are empty (enterprise tier)', async () => {
+    vi.stubEnv('GARMIN_ACCESS_TIER', 'enterprise')
     readRowsMock.mockResolvedValue({
       ok: true,
       storeAvailable: true,
@@ -605,7 +652,8 @@ describe('/api/devices/garmin/sync', () => {
     ).toBe(true)
   })
 
-  it('falls back to direct Garmin dailies pull when webhook dailies rows are empty', async () => {
+  it('falls back to direct Garmin dailies pull when webhook dailies rows are empty (enterprise tier)', async () => {
+    vi.stubEnv('GARMIN_ACCESS_TIER', 'enterprise')
     readRowsMock.mockResolvedValue({
       ok: true,
       storeAvailable: true,
@@ -679,7 +727,8 @@ describe('/api/devices/garmin/sync', () => {
     ).toBe(true)
   })
 
-  it('imports cached garmin_activities rows when webhook and direct pull are unavailable', async () => {
+  it('imports cached garmin_activities rows when webhook and direct pull are unavailable (enterprise tier)', async () => {
+    vi.stubEnv('GARMIN_ACCESS_TIER', 'enterprise')
     readRowsMock.mockResolvedValue({
       ok: true,
       storeAvailable: true,

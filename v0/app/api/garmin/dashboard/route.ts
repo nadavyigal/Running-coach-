@@ -18,13 +18,6 @@ interface GarminRunRow {
   heart_rate: number | null
 }
 
-interface TrainingDerivedMetricsRow {
-  date: string
-  acute_load_7d: number | null
-  chronic_load_28d: number | null
-  acwr: number | null
-}
-
 interface MergedDay {
   date: string
   bodyBattery: number | null
@@ -265,31 +258,20 @@ function buildConfidenceBadge(readinessDays: GarminReadinessDay[], confidence: '
 function buildAcwrTimeline(params: {
   dates28: string[]
   acwr: ReturnType<typeof computeGarminAcwrMetrics>
-  derivedRows: TrainingDerivedMetricsRow[]
 }) {
-  const derivedByDate = new Map(params.derivedRows.map((row) => [row.date, row]))
-
-  return params.dates28.map((date, index) => {
-    const derived = derivedByDate.get(date)
-    if (derived) {
-      return {
-        date,
-        acute: derived.acute_load_7d ?? 0,
-        chronic: derived.chronic_load_28d ?? 0,
-        acwr: derived.acwr,
-      }
-    }
-
-    const acuteWindow = params.acwr.dailyLoads28d.slice(Math.max(0, index - 6), index + 1)
-    const chronicWindow = params.acwr.dailyLoads28d.slice(Math.max(0, index - 27), index + 1)
-    const acute = round(mean(acuteWindow), 2)
-    const chronic = round(mean(chronicWindow), 2)
-
+  // Computed on read from activities. Stored training_derived_metrics rows from before
+  // the EWMA change hold rolling means on a different scale, so they are not mixed in.
+  const { acwr, dates28 } = params
+  const byDate = new Map(acwr.timeline28.map((point) => [point.date, point]))
+  return dates28.map((date) => {
+    const point = byDate.get(date)
+    if (!point) return { date, acute: 0, chronic: 0, acwr: null }
+    // acute/chronic keep their field names for the chart; they now carry recent load and base (EWMA).
     return {
       date,
-      acute,
-      chronic,
-      acwr: chronic > 0 ? round(acute / chronic, 3) : null,
+      acute: round(point.recent, 2),
+      chronic: round(point.base, 2),
+      acwr: point.base > 0 && point.ratio != null ? round(point.ratio, 3) : null,
     }
   })
 }
@@ -325,18 +307,12 @@ export async function GET(req: Request) {
   const startDate = shiftIsoDate(new Date().toISOString().slice(0, 10), -119)
   const profileId = oauthState?.profileId ?? null
 
-  const [dailyQuery, derivedQuery, runsQuery] = await Promise.all([
+  const [dailyQuery, runsQuery] = await Promise.all([
     admin
       .from('garmin_daily_metrics')
       .select('date,body_battery,body_battery_start,body_battery_peak,body_battery_end,body_battery_balance,body_battery_charged,body_battery_drained,hrv,sleep_score,resting_hr,stress,raw_json')
       .eq('user_id', userId)
       .gte('date', startDate)
-      .order('date', { ascending: true }),
-    admin
-      .from('training_derived_metrics')
-      .select('date,acute_load_7d,chronic_load_28d,acwr')
-      .eq('user_id', userId)
-      .gte('date', shiftIsoDate(new Date().toISOString().slice(0, 10), -27))
       .order('date', { ascending: true }),
     profileId
       ? admin
@@ -356,13 +332,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: runsQuery.error.message }, { status: 500 })
   }
 
-  if (derivedQuery.error) {
-    return NextResponse.json({ error: derivedQuery.error.message }, { status: 500 })
-  }
-
   const dailyRows = (dailyQuery.data ?? []) as GarminDailyMetricsRow[]
   const runs = ((runsQuery.data ?? []) as GarminRunRow[]).filter((run) => typeof run.completed_at === 'string')
-  const derivedRows = (derivedQuery.data ?? []) as TrainingDerivedMetricsRow[]
   const mergedDays = buildMergedDays({ wellnessRows: dailyRows, runs })
   const bodyBatterySamples = extractGarminBodyBatteryTimeseries(dailyRows)
 
@@ -432,7 +403,7 @@ export async function GET(req: Request) {
     readinessDays,
     confidenceBadge: buildConfidenceBadge(readinessDays, readiness.confidence),
     acwr,
-    acwrTimeline: buildAcwrTimeline({ dates28, acwr, derivedRows }),
+    acwrTimeline: buildAcwrTimeline({ dates28, acwr }),
     hrvTrend7d: dates7.map((date) => ({
       date,
       value: roundOrNull(mergedDays.get(date)?.hrv ?? null, 2),

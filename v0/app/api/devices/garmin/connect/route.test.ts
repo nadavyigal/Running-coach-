@@ -102,11 +102,76 @@ describe('/api/devices/garmin/connect', () => {
       'https://preview.runsmart-ai.com/garmin/callback',
       'pkce-verifier',
       'auth-user-1',
-      'profile-1'
+      'profile-1',
+      'w'
     )
   })
 
-  it('allows the native app custom scheme as the OAuth redirect URI', async () => {
+  it('sends native app requests to the registered HTTPS redirect with a relay flag', async () => {
+    const { POST } = await loadRoute()
+
+    const req = new Request('https://www.runsmart-ai.com/api/devices/garmin/connect', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        userId: 42,
+        authUserId: 'auth-user-1',
+        profileId: 'profile-1',
+        redirectUri: 'runsmart://garmin/callback',
+      }),
+    })
+
+    const res = await POST(req as any)
+    const body = await res.json()
+    const authUrl = new URL(body.authUrl)
+
+    expect(res.status).toBe(200)
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('https://runsmart-ai.com/garmin/callback')
+    expect(generateSignedStateMock).toHaveBeenCalledWith(
+      42,
+      'https://runsmart-ai.com/garmin/callback',
+      'pkce-verifier',
+      'auth-user-1',
+      'profile-1',
+      'n'
+    )
+  })
+
+  it('uses this deployment origin for native requests when no redirect env is set', async () => {
+    delete process.env.GARMIN_OAUTH_REDIRECT_URI
+    const { POST } = await loadRoute()
+
+    const req = new Request('https://www.runsmart-ai.com/api/devices/garmin/connect', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: 42, redirectUri: 'runsmart://garmin/callback' }),
+    })
+
+    const res = await POST(req as any)
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(new URL(body.authUrl).searchParams.get('redirect_uri')).toBe(
+      'https://www.runsmart-ai.com/garmin/callback'
+    )
+  })
+
+  it('rejects custom-scheme redirects outside the app allowlist', async () => {
+    const { POST } = await loadRoute()
+
+    const req = new Request('https://www.runsmart-ai.com/api/devices/garmin/connect', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: 42, redirectUri: 'runsmart://somewhere/else' }),
+    })
+
+    const res = await POST(req as any)
+
+    expect(res.status).toBe(400)
+    expect(generateSignedStateMock).not.toHaveBeenCalled()
+  })
+
+  it('maps the legacy native connected URL to the registered HTTPS redirect', async () => {
     const { POST } = await loadRoute()
 
     const req = new Request('http://localhost/api/devices/garmin/connect', {
@@ -125,7 +190,15 @@ describe('/api/devices/garmin/connect', () => {
     const authUrl = new URL(body.authUrl)
 
     expect(res.status).toBe(200)
-    expect(authUrl.searchParams.get('redirect_uri')).toBe('runsmart://garmin/connected')
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('https://runsmart-ai.com/garmin/callback')
+    expect(generateSignedStateMock).toHaveBeenLastCalledWith(
+      42,
+      'https://runsmart-ai.com/garmin/callback',
+      'pkce-verifier',
+      'auth-user-1',
+      'profile-1',
+      'c'
+    )
   })
 
   it('fails closed when Garmin credentials are not allowed', async () => {

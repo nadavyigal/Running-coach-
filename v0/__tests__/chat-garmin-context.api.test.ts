@@ -36,11 +36,11 @@ describe("chat route Garmin context", () => {
     buildGarminContextMock.mockResolvedValue({
       lastSyncAt: "2h ago",
       readiness: { score: 84, label: "Ready to Train", confidence: "high" },
-      load7d: { acwr: 1.1, zone: "sweet", weeklyKm: 42 },
+      load7d: { acwr: 1.1, zone: "usual", weeklyKm: 42 },
     })
 
     buildGarminContextSummaryMock.mockReturnValue(
-      "- Last sync: 2h ago\n- Readiness: 84 (Ready to Train), confidence high\n- 7d load: ACWR 1.1 (sweet), weekly 42 km"
+      "- Last sync: 2h ago\n- Readiness: 84 (Ready to Train), confidence high\n- 7d load: ACWR 1.1 (usual), weekly 42 km"
     )
 
     streamTextMock.mockReturnValue({

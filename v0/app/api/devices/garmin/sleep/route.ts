@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { GARMIN_STARTER_PUSH_ONLY_REASON, isGarminPullEnabled } from '@/lib/garmin/access-policy';
 import { logger } from '@/lib/logger';
 import {
   isGarminAuthError,
@@ -129,6 +130,18 @@ export async function GET(req: Request) {
 
     if (!userId) {
       return NextResponse.json({ success: false, error: 'User ID is required' }, { status: 400 });
+    }
+
+    // Starter tier is push only: this route exists to pull, so it stops here.
+    if (!isGarminPullEnabled()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Pulling sleep data from Garmin is not available. New data arrives only when Garmin sends it.',
+          reason: GARMIN_STARTER_PUSH_ONLY_REASON,
+        },
+        { status: 409 }
+      );
     }
 
     const parsedUserId = Number.parseInt(userId, 10);

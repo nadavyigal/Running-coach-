@@ -108,9 +108,9 @@ function resolveLongestRunLabel(runs: GarminFirstAhaRunInput[], endDate: string)
 }
 
 function mapAcwrLabel(zone: GarminAcwrMetrics['zone']): 'low' | 'stable' | 'elevated' | 'unknown' {
-  if (zone === 'underload') return 'low'
-  if (zone === 'sweet_zone') return 'stable'
-  if (zone === 'elevated' || zone === 'high') return 'elevated'
+  if (zone === 'lower') return 'low'
+  if (zone === 'usual') return 'stable'
+  if (zone === 'higher' || zone === 'much_higher') return 'elevated'
   return 'unknown'
 }
 
@@ -127,7 +127,7 @@ export function classifyRunnerType(params: {
   if (runs28 < 3) return 'new_or_low_data_runner'
   if (gapDays != null && gapDays >= 14 && runs28 >= 3) return 'building_consistency'
 
-  const elevatedLoad = params.acwr.zone === 'elevated' || params.acwr.zone === 'high'
+  const elevatedLoad = params.acwr.zone === 'higher' || params.acwr.zone === 'much_higher'
   const weakRecovery = params.readinessScore != null && params.readinessScore < 45
   if (elevatedLoad || (params.hardRunShare >= 0.35 && weakRecovery)) {
     return 'overreaching_risk'
@@ -167,8 +167,8 @@ export function computeGuardrails(params: {
     reasons.push('Recent weekly volume increased more than about 30%')
   }
 
-  if (!sparseHistory && (params.acwr.zone === 'elevated' || params.acwr.zone === 'high')) {
-    level = params.acwr.zone === 'high' ? 'red' : 'yellow'
+  if (!sparseHistory && (params.acwr.zone === 'higher' || params.acwr.zone === 'much_higher')) {
+    level = params.acwr.zone === 'much_higher' ? 'red' : 'yellow'
     reasons.push('Training load looks elevated compared with your recent baseline')
   }
 
