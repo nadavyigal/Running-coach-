@@ -1,3 +1,12 @@
+# 2026-12-06: #194 workout sync spec, main merged in (docs only)
+
+Current Phase: Analytics program Stage 1; #194 conflicts with main resolved on cursor/workout-sync-spec-194.
+Active Story: Merged origin/main into the #194 spec branch; only tasks/progress.md conflicted (log order kept by date).
+Next Recommended Story: Founder yes to merge the spec; spec text not changed in this merge.
+Blockers: Founder decision. Docs only, no code or migrations.
+Last Validation: git diff against main limited to specs/runsmart-workout-sync.md, tasks/runsmart-master-plan-2026-11-29.md, tasks/progress.md.
+Last Updated: 2026-12-06
+
 # 2026-12-06: Stage 1 Garmin fixes merging (3c #195, 3b #196 merged; 3a-web #197 next)
 
 Current Phase: Analytics program Stage 1; 3c and 3b merged to main on 2026-12-06, 3a-web merging now.
@@ -59,6 +68,24 @@ Active Story: Garmin details chart relabeled: 7-day and 28-day rolling averages,
 Next Recommended Story: Stage 2: HealthKit background import (iOS Phase 1b).
 Blockers: None. No migration. Real fitness/fatigue model waits for Stage 3 decisions.
 Last Validation: pmc route + chart vitest 3 pass after in-session review fix; type-check pass; eslint clean.
+Last Updated: 2026-11-29
+
+# 2026-11-29: Stage 0 audit; #194 spec fixed; master plan written
+
+Current Phase: RunSmart analytics program Stage 0 (docs only); waiting for "go stage 1".
+Active Story: #194 Section 1 rewritten with real Garmin 3c/3b/3a; Codex P2s fixed; tasks/runsmart-master-plan-2026-11-29.md added.
+Next Recommended Story: Stage 1 PR 1: Garmin 3c (no Starter backfill/pull), after decision D1 on draft #148.
+Blockers: Decisions D1-D4, D9; Garmin prod prerequisites #191, key swap, #190, #174/#243, #148 are Nadav's.
+Last Validation: Docs only; every claim checked at web 146cb463 and iOS af21bea; git diff limited to specs/ and tasks/.
+Last Updated: 2026-11-29
+
+# 2026-11-29: Workout sync spec (Garmin, HealthKit background, incoming layer)
+
+Current Phase: Workout sync planning; spec only, no code or migrations.
+Active Story: specs/runsmart-workout-sync.md written; Phase 1 = Garmin fixes + HealthKit background ingestion.
+Next Recommended Story: Founder confirms what "Garmin 3a/3b/3c" mean, then Phase 1b HealthKit background in iOS.
+Blockers: 3a/3b/3c labels not found in any repo; spec maps them to #191, #190/#174, #148 as a guess.
+Last Validation: Docs only; claims checked against iOS origin/main af21bea and web origin/main 146cb463.
 Last Updated: 2026-11-29
 
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
