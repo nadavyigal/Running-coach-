@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server'
 import { syncGarminUser } from '@/lib/garmin/sync/syncUser'
 import { logger } from '@/lib/logger'
+import {
+  GARMIN_HISTORY_UNAVAILABLE_MESSAGE,
+  GARMIN_STARTER_PUSH_ONLY_REASON,
+  isGarminPullEnabled,
+} from '@/lib/garmin/access-policy'
 import { enqueueGarminSyncJob } from '@/lib/server/garmin-sync-queue'
 
 export const dynamic = 'force-dynamic'
@@ -29,6 +34,19 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { success: false, error: 'Valid userId is required', needsReauth: true },
       { status: 401 }
+    )
+  }
+
+  // Starter tier has no history backfill; do not queue work that would only fail.
+  if (!isGarminPullEnabled()) {
+    return NextResponse.json(
+      {
+        success: false,
+        accepted: false,
+        error: GARMIN_HISTORY_UNAVAILABLE_MESSAGE,
+        reason: GARMIN_STARTER_PUSH_ONLY_REASON,
+      },
+      { status: 409 }
     )
   }
 

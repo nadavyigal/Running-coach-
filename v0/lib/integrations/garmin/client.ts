@@ -2,6 +2,7 @@ import 'server-only'
 
 import { getGarminOAuthState, getValidGarminAccessToken, markGarminAuthError } from '@/lib/server/garmin-oauth-store'
 import { GARMIN_HEALTH_API_BASE_URL } from '@/lib/server/garmin-endpoints'
+import { isGarminPullEnabled } from '@/lib/garmin/access-policy'
 import type {
   GarminDatasetKey,
   GarminNormalizedActivity,
@@ -339,6 +340,13 @@ export class GarminClient {
     mode: 'upload' | 'backfill'
     sourcePayloadRef?: string | null
   }): Promise<GarminNormalizedActivity[]> {
+    // Starter tier is push only. Callers skip pulls; this is the backstop.
+    if (!isGarminPullEnabled()) {
+      throw buildGarminServiceError({
+        type: 'permanent_schema_issue',
+        message: 'Garmin pull endpoints are not available on the Starter tier',
+      })
+    }
     const accessToken = await this.getAccessToken()
     const rawRows: Record<string, unknown>[] = []
     let cursor = params.startTimeInSeconds
