@@ -27,4 +27,16 @@ describe('RunSmart universal-link association', () => {
     expect(details.paths).toContain('/auth/callback')
     expect(details.paths).not.toContain('/')
   })
+
+  it('lists the iOS app under webcredentials in both sources, and keeps /garmin/callback out of applinks', async () => {
+    const fileAssociation = JSON.parse(
+      readFileSync(join(process.cwd(), 'public/.well-known/apple-app-site-association'), 'utf8'),
+    )
+    const routeAssociation = await (await GET()).json()
+
+    for (const association of [fileAssociation, routeAssociation]) {
+      expect(association.webcredentials.apps).toEqual(['8VC4R5M425.com.runsmart.lite'])
+      expect(association.applinks.details[0].paths).not.toContain('/garmin/callback')
+    }
+  })
 })

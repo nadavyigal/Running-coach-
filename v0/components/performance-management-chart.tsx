@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   CartesianGrid,
   Legend,
@@ -14,27 +14,34 @@ import {
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
-type PmcPoint = {
+type LoadPoint = {
   date: string
-  atl: number | null
-  ctl: number | null
-  tsb: number | null
+  base: number | null
+  recentLoad: number | null
+  freshness: number | null
+  loadRatio: number | null
 }
 
-type PmcApiResponse = {
-  points?: PmcPoint[]
+type LoadApiResponse = {
+  points?: LoadPoint[]
 }
 
-function getFormStatus(tsb: number | null): string {
-  if (tsb == null) return 'Unknown'
-  if (tsb >= 10) return 'Fresh'
-  if (tsb >= 0) return 'Optimal'
-  if (tsb >= -10) return 'Tired'
-  return 'Very Tired'
+export const LOAD_SERIES_LABELS: Record<string, string> = {
+  base: 'Base',
+  recentLoad: 'Recent load',
+  freshness: 'Freshness',
 }
 
+function seriesLabel(name: string | number): string {
+  return LOAD_SERIES_LABELS[String(name)] ?? String(name)
+}
+
+// Base (42-day) and recent load (7-day) are exponentially weighted run load from
+// Garmin activities with heart rate; freshness is yesterday's base minus yesterday's
+// recent load. 100 load points = one hour at threshold effort. Descriptive only:
+// no good/bad verdict and no risk colours (spec: specs/runsmart-training-analytics.md).
 export function PerformanceManagementChart({ userId, days = 90 }: { userId: number; days?: number }) {
-  const [points, setPoints] = useState<PmcPoint[]>([])
+  const [points, setPoints] = useState<LoadPoint[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -52,7 +59,7 @@ export function PerformanceManagementChart({ userId, days = 90 }: { userId: numb
           return
         }
 
-        const data = (await response.json()) as PmcApiResponse
+        const data = (await response.json()) as LoadApiResponse
         if (!cancelled) {
           setPoints(Array.isArray(data.points) ? data.points : [])
         }
@@ -70,18 +77,19 @@ export function PerformanceManagementChart({ userId, days = 90 }: { userId: numb
     }
   }, [days, userId])
 
-  const latest = useMemo(() => points.at(-1) ?? null, [points])
-
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Performance Management Chart (PMC)</CardTitle>
+        <CardTitle className="text-base">Training load: base and recent load</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {isLoading ? (
           <p className="text-sm text-foreground/60">Loading training load...</p>
         ) : points.length === 0 ? (
-          <p className="text-sm text-foreground/60">No Garmin-derived load history available yet.</p>
+          <p className="text-sm text-foreground/60">
+            No training load yet. This chart needs Garmin runs with heart rate, including one steady 45-75 minute
+            run to estimate your threshold heart rate.
+          </p>
         ) : (
           <>
             <div className="h-64 w-full">
@@ -96,37 +104,23 @@ export function PerformanceManagementChart({ userId, days = 90 }: { userId: numb
                       name: string | number
                     ) => {
                       const numeric = typeof value === 'number' ? value : null
-                      if (name === 'ctl') return [numeric?.toFixed(1) ?? '--', 'Fitness (CTL)']
-                      if (name === 'atl') return [numeric?.toFixed(1) ?? '--', 'Fatigue (ATL)']
-                      return [numeric?.toFixed(1) ?? '--', 'Form (TSB)']
-                    }}
-                    labelFormatter={(label, payload) => {
-                      const point = (payload?.[0]?.payload as PmcPoint | undefined) ?? null
-                      const status = getFormStatus(point?.tsb ?? null)
-                      return `${label} - ${status}`
+                      return [numeric?.toFixed(1) ?? '--', seriesLabel(name)]
                     }}
                   />
-                  <Legend
-                    formatter={(value) => {
-                      if (value === 'ctl') return 'Fitness (CTL)'
-                      if (value === 'atl') return 'Fatigue (ATL)'
-                      return 'Form (TSB)'
-                    }}
-                  />
-                  <Line type="monotone" dataKey="ctl" stroke="#2563eb" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="atl" stroke="#dc2626" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="tsb" stroke="#16a34a" strokeWidth={2} dot={false} />
+                  <Legend formatter={(value) => seriesLabel(value)} />
+                  <Line type="monotone" dataKey="base" stroke="#2563eb" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="recentLoad" stroke="#7c3aed" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="freshness" stroke="#64748b" strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <div className="text-xs text-foreground/70">
-              CTL shows long-term fitness, ATL shows short-term fatigue, and TSB (CTL - ATL) indicates readiness.
-              {latest ? ` Current form: ${getFormStatus(latest.tsb)}.` : ''}
-            </div>
+            <p className="text-xs text-foreground/70">
+              Base is your load over about six weeks; recent load is the last week. Freshness below zero means your
+              recent week was heavier than your usual training. Heart-rate threshold is estimated from your own runs.
+            </p>
           </>
         )}
       </CardContent>
     </Card>
   )
 }
-
