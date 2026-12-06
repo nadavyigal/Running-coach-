@@ -86,6 +86,7 @@ M0 and M0b share one file because the refined plan folds C7.12 (kill switch) int
 
 | File | Story | What it is | Status |
 |---|---|---|---|
+| `20261122180000_pause_garmin_worker_drain.sql` (record file, kept at its 2026-11-22 timestamp; listed in `BACKFILLED_APPLIED`) | Garmin worker 500 (iOS #243, web mirror #174) | Unschedules pg_cron job `garmin-worker-drain`. No-op where the job is gone or pg_cron is absent. Undo line in the file. | **run by hand in production 2026-12-01** (`cron.unschedule` via SQL on founder yes), so there is no `schema_migrations` row. Recording it there (`supabase migration repair --status applied 20261122180000`) is Nadav's call. |
 | `20261126100000_coach_display_name.sql` | names fix (2026-11-26) | `set_coach_display_name(text)`: the coach sets their own `coach_profiles.display_name`. Function only, no table change. CI suite `coach_display_name`. | written; applied 2026-11-26 (prod 20261126140919) |
 
 ### 3.2 Later M-numbers (no file name reserved)

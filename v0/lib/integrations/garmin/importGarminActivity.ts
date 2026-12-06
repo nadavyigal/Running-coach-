@@ -2,6 +2,7 @@ import 'server-only'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { mapGarminActivityToRun, isGarminRunLikeActivity } from '@/lib/integrations/garmin/mapGarminActivityToRun'
+import { buildGarminTelemetryRecords } from '@/lib/integrations/garmin/telemetryRecords'
 import type { GarminImportResult, GarminNormalizedActivity, GarminOAuthConnection } from '@/lib/integrations/garmin/types'
 
 const START_TIME_TOLERANCE_MS = 10 * 60 * 1000
@@ -66,10 +67,16 @@ export async function importGarminActivity(params: {
       (params.webhookEventId ? `garmin_webhook_events:${params.webhookEventId}` : null),
   })
 
+  // GPS points for the iOS map (view garmin_activity_points reads
+  // telemetry_json.records). Only written when present, so a later
+  // summary-only delivery does not wipe a route that already arrived.
+  const telemetryRecords = buildGarminTelemetryRecords(params.activity.routePoints)
+
   const { error: activityError } = await supabase
     .from('garmin_activities')
     .upsert(
       {
+        ...(telemetryRecords.length > 0 ? { telemetry_json: { records: telemetryRecords } } : {}),
         user_id: params.connection.userId,
         auth_user_id: params.connection.authUserId,
         activity_id: params.activity.activityId,

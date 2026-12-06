@@ -3,6 +3,7 @@ import 'server-only'
 import crypto from 'crypto'
 
 import { logger } from '@/lib/logger'
+import { GARMIN_STARTER_PUSH_ONLY_REASON, isGarminPullEnabled } from '@/lib/garmin/access-policy'
 import { runGarminDeriveForPayload } from '@/lib/server/garmin-derive-worker'
 import {
   GARMIN_ACTIVITY_DATASET_KEYS,
@@ -462,6 +463,15 @@ export async function enqueueGarminBackfillJob(params: {
   providerUserId?: string | null
   runAfter?: string | null
 }): Promise<GarminImportJobRecord | null> {
+  // Starter tier has no history backfill. Queuing one would only fail at Garmin.
+  if (!isGarminPullEnabled()) {
+    logger.info('[garmin] metric=backfill_skipped', {
+      user_id: params.userId,
+      reason: GARMIN_STARTER_PUSH_ONLY_REASON,
+    })
+    return null
+  }
+
   const supabase = createAdminClient()
   const dedupeSourceActivityId = `backfill:${params.userId}`
 
@@ -750,6 +760,16 @@ export async function processGarminImportJob(job: GarminImportJobRecord): Promis
   imported: number
   duplicates: number
 }> {
+  // Backfill jobs queued before the Starter guard drain as no-ops: no Garmin
+  // call and no "successful sync" timestamp.
+  if (job.job_type === 'backfill' && !isGarminPullEnabled()) {
+    logger.info('[garmin] metric=backfill_job_skipped', {
+      job_id: job.id,
+      reason: GARMIN_STARTER_PUSH_ONLY_REASON,
+    })
+    return { imported: 0, duplicates: 0 }
+  }
+
   const connection = await resolveConnectionForJob(job)
 
   if (connection.status === 'reauth_required' || connection.status === 'revoked' || connection.status === 'disconnected') {
