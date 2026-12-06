@@ -21,11 +21,28 @@ describe("/api/devices/garmin/activities", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-02-18T12:00:00.000Z"));
+    // The pull tests below describe enterprise-tier behavior.
+    vi.stubEnv("GARMIN_ACCESS_TIER", "enterprise");
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("returns 409 without calling Garmin on the Starter tier", async () => {
+    vi.stubEnv("GARMIN_ACCESS_TIER", "");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await callGet(new Request("http://localhost/api/devices/garmin/activities?userId=42&days=3"));
+    const body = await res.json();
+
+    expect(res.status).toBe(409);
+    expect(body.reason).toBe("starter_push_only");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getValidGarminAccessTokenMock).not.toHaveBeenCalled();
   });
 
   it("chunks multi-day requests into <= 86400-second upload windows and deduplicates activities", async () => {
