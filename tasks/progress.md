@@ -1,3 +1,12 @@
+# 2026-12-06: Stage 1 PR 1, Garmin 3c (no Starter backfill or pull)
+
+Current Phase: Analytics program Stage 1 (Garmin Starter fixes); 3c, 3b, 3a-web and 3a-iOS reviewed by the code-reviewer agent.
+Active Story: 3c: review found the activities route still pulled on Starter; now returns 409 like sleep and backfill.
+Next Recommended Story: Merge 3c, then 3b, then 3a-web (deploy), then iOS 3a; each merge needs the founder's yes.
+Blockers: None for code. GARMIN_CONNECT_ENABLED stays off; prerequisites #191/#190/#148 are Nadav's.
+Last Validation: Garmin vitest 18 files/93 tests pass; type-check pass; eslint 0 errors on changed files.
+Last Updated: 2026-12-06
+
 # 2026-12-02: tar allowlist comment corrected (Capacitor upgrade dropped)
 
 Current Phase: Analytics program; web main CI green after #201; Capacitor upgrade dropped by founder.
