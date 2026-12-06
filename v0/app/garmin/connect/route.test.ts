@@ -63,7 +63,7 @@ describe('/garmin/connect native gateway', () => {
     delete process.env.GARMIN_CONNECT_ENABLED
   })
 
-  it('redirects a valid native session token into Garmin OAuth with app callback state', async () => {
+  it('redirects a valid native session token into Garmin OAuth via the registered HTTPS redirect', async () => {
     const { GET } = await loadRoute()
 
     const res = await GET(new Request('https://runsmart-ai.com/garmin/connect?token=session-token') as never)
@@ -75,17 +75,18 @@ describe('/garmin/connect native gateway', () => {
     expect(authUrl.origin).toBe('https://connect.garmin.com')
     expect(authUrl.searchParams.get('client_id')).toBe('garmin-client-id')
     expect(authUrl.searchParams.get('response_type')).toBe('code')
-    expect(authUrl.searchParams.get('redirect_uri')).toBe('runsmart://garmin/connected')
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('https://runsmart-ai.com/garmin/callback')
     expect(authUrl.searchParams.get('state')).toBe('signed-state')
     expect(authUrl.searchParams.get('code_challenge')).toBe('pkce-challenge')
     expect(authUrl.searchParams.get('code_challenge_method')).toBe('S256')
     expect(getUserMock).toHaveBeenCalledWith('session-token')
     expect(generateSignedStateMock).toHaveBeenCalledWith(
       42,
-      'runsmart://garmin/connected',
+      'https://runsmart-ai.com/garmin/callback',
       'pkce-verifier',
       'auth-user-1',
-      '42'
+      '42',
+      'c'
     )
   })
 

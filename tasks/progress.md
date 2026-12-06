@@ -1,3 +1,12 @@
+# 2026-12-06: Stage 1 Garmin fixes merging (3c #195, 3b #196 merged; 3a-web #197 next)
+
+Current Phase: Analytics program Stage 1; 3c and 3b merged to main on 2026-12-06, 3a-web merging now.
+Active Story: 3a-web: encrypted OAuth state, HTTPS redirect and app relay; agent review OK, 3 follow-ups.
+Next Recommended Story: iOS 3a (#266) merge; then Stage 1 follow-ups (dev key gate, GPS sample cap, sync race).
+Blockers: GARMIN_CONNECT_ENABLED stays off until the founder turns it on.
+Last Validation: Garmin and server vitest pass after merging main; type-check pass.
+Last Updated: 2026-12-06
+
 # 2026-12-06: Stage 1 PR 1, Garmin 3c (no Starter backfill or pull)
 
 Current Phase: Analytics program Stage 1 (Garmin Starter fixes); 3c, 3b, 3a-web and 3a-iOS reviewed by the code-reviewer agent.

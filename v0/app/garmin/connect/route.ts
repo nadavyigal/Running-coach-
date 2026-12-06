@@ -5,10 +5,13 @@ import { GARMIN_CONNECT_DISABLED_MESSAGE, isGarminConnectEnabled } from '@/lib/s
 import { resolveGarminOAuthClientId } from '@/lib/server/garmin-credentials'
 import { GARMIN_OAUTH_AUTHORIZE_URL } from '@/lib/server/garmin-endpoints'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { GARMIN_RETURN_FLAGS } from '@/lib/garmin/oauth-return'
+import { resolveRegisteredGarminRedirectUri } from '@/lib/server/garmin-redirect'
 
 export const dynamic = 'force-dynamic'
 
-const NATIVE_REDIRECT_URI = 'runsmart://garmin/connected'
+// The app receives the result at runsmart://garmin/connected, relayed by the
+// HTTPS callback page (Garmin accepts only the registered HTTPS redirect).
 
 function asPositiveUserId(value: unknown): number | null {
   if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
@@ -122,15 +125,34 @@ export async function GET(request: NextRequest) {
       )
     }
 
+    const redirectUri = resolveRegisteredGarminRedirectUri(request.url)
+    if (!redirectUri) {
+      logger.error('Garmin native gateway could not resolve the registered HTTPS redirect URI')
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Service configuration error',
+        },
+        { status: 503 }
+      )
+    }
+
     const codeVerifier = generateCodeVerifier()
     const codeChallenge = await generateCodeChallenge(codeVerifier)
     const profileId = String((profile as { id: unknown }).id)
-    const state = generateSignedState(userId, NATIVE_REDIRECT_URI, codeVerifier, user.id, profileId)
+    const state = generateSignedState(
+      userId,
+      redirectUri,
+      codeVerifier,
+      user.id,
+      profileId,
+      GARMIN_RETURN_FLAGS.nativeConnected
+    )
 
     const authUrl = new URL(GARMIN_OAUTH_AUTHORIZE_URL)
     authUrl.searchParams.append('client_id', clientId)
     authUrl.searchParams.append('response_type', 'code')
-    authUrl.searchParams.append('redirect_uri', NATIVE_REDIRECT_URI)
+    authUrl.searchParams.append('redirect_uri', redirectUri)
     authUrl.searchParams.append('state', state)
     authUrl.searchParams.append('code_challenge', codeChallenge)
     authUrl.searchParams.append('code_challenge_method', 'S256')

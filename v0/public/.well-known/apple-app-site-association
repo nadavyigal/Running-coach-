@@ -11,5 +11,10 @@
         ]
       }
     ]
+  },
+  "webcredentials": {
+    "apps": [
+      "8VC4R5M425.com.runsmart.lite"
+    ]
   }
 }
