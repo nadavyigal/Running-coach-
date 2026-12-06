@@ -1,3 +1,75 @@
+# 2026-12-06: #194 workout sync spec, main merged in (docs only)
+
+Current Phase: Analytics program Stage 1; #194 conflicts with main resolved on cursor/workout-sync-spec-194.
+Active Story: Merged origin/main into the #194 spec branch; only tasks/progress.md conflicted (log order kept by date).
+Next Recommended Story: Founder yes to merge the spec; spec text not changed in this merge.
+Blockers: Founder decision. Docs only, no code or migrations.
+Last Validation: git diff against main limited to specs/runsmart-workout-sync.md, tasks/runsmart-master-plan-2026-11-29.md, tasks/progress.md.
+Last Updated: 2026-12-06
+
+# 2026-12-06: Stage 1 Garmin fixes merging (3c #195, 3b #196 merged; 3a-web #197 next)
+
+Current Phase: Analytics program Stage 1; 3c and 3b merged to main on 2026-12-06, 3a-web merging now.
+Active Story: 3a-web: encrypted OAuth state, HTTPS redirect and app relay; agent review OK, 3 follow-ups.
+Next Recommended Story: iOS 3a (#266) merge; then Stage 1 follow-ups (dev key gate, GPS sample cap, sync race).
+Blockers: GARMIN_CONNECT_ENABLED stays off until the founder turns it on.
+Last Validation: Garmin and server vitest pass after merging main; type-check pass.
+Last Updated: 2026-12-06
+
+# 2026-12-06: Stage 1 PR 1, Garmin 3c (no Starter backfill or pull)
+
+Current Phase: Analytics program Stage 1 (Garmin Starter fixes); 3c, 3b, 3a-web and 3a-iOS reviewed by the code-reviewer agent.
+Active Story: 3c: review found the activities route still pulled on Starter; now returns 409 like sleep and backfill.
+Next Recommended Story: Merge 3c, then 3b, then 3a-web (deploy), then iOS 3a; each merge needs the founder's yes.
+Blockers: None for code. GARMIN_CONNECT_ENABLED stays off; prerequisites #191/#190/#148 are Nadav's.
+Last Validation: Garmin vitest 18 files/93 tests pass; type-check pass; eslint 0 errors on changed files.
+Last Updated: 2026-12-06
+
+# 2026-12-02: tar allowlist comment corrected (Capacitor upgrade dropped)
+
+Current Phase: Analytics program; web main CI green after #201; Capacitor upgrade dropped by founder.
+Active Story: Reword the tar allowlist note: no Capacitor CLI (8, 9, nightly) uses tar 8, so remove ids only when it does.
+Next Recommended Story: vitest 4.1.12+ upgrade to drop the two vitest allowlist ids.
+Blockers: None. Comment-only change.
+Last Validation: audit-ci (high) pass on the edited config.
+Last Updated: 2026-12-02
+
+# 2026-12-02: npm audit fix, web main CI green again
+
+Current Phase: Analytics program; #198 and #200 merged to main 2026-12-02; dependency audit PR open.
+Active Story: Fix audit-ci failure on main: bump minimatch/glob overrides, tar 7.5.24, cross-spawn, ws; allowlist tar v7 advisories.
+Next Recommended Story: Capacitor 8+ upgrade to drop the tar allowlist; vitest 4.1.12+ upgrade to drop the vitest allowlist.
+Blockers: Tier 2 (dependencies): needs reviews and founder yes to merge.
+Last Validation: both audit-ci modes pass; eslint 0 errors; tsc and type-check pass; vitest 10 shards 1552 pass; build pass.
+Last Updated: 2026-12-02
+
+# 2026-12-01: Stage 1.5 web, Codex P2 on #198 fixed
+
+Current Phase: Analytics program Stage 1.5 (honest numbers); web PR #198 draft, review fixes pushed.
+Active Story: Load chart copy says activities without heart rate count by time; empty state drops the heart-rate requirement.
+Next Recommended Story: Rebase #200 (Stage 4) on #198, then #196 Garmin route-preservation fix.
+Blockers: None. No migration. Founder review of #198 copy.
+Last Validation: chart + pmc route + derived metrics vitest 9 pass; type-check pass; eslint 0 errors.
+Last Updated: 2026-12-01
+
+# 2026-11-30: Stage 4 web, honest training load (slice 1)
+
+Current Phase: Analytics program Stage 4; web PR stacked on #198; iOS PRs alongside.
+Active Story: Shared load math (lib/analytics + Python reference + vectors); Garmin load uses own threshold HR, EWMA base/recent; danger zone removed.
+Next Recommended Story: Stage 4 iOS core and debrief PRs, then Stage 5 strength and mobility.
+Blockers: Per-run load columns wait for the migration freeze; web pace method needs Garmin samples (follow-up).
+Last Validation: Full web vitest 196 files/1551 tests pass before final edits; targeted 16 files/107 pass after; type-check 0 errors.
+Last Updated: 2026-11-30
+
+# 2026-11-29: Stage 1.5 web, honest training-load chart
+
+Current Phase: Analytics program Stage 1.5 (honest numbers); web PR open, iOS PR alongside.
+Active Story: Garmin details chart relabeled: 7-day and 28-day rolling averages, no CTL/ATL/TSB or fresh/tired verdict; API fields renamed.
+Next Recommended Story: Stage 2: HealthKit background import (iOS Phase 1b).
+Blockers: None. No migration. Real fitness/fatigue model waits for Stage 3 decisions.
+Last Validation: pmc route + chart vitest 3 pass after in-session review fix; type-check pass; eslint clean.
+Last Updated: 2026-11-29
+
 # 2026-11-29: Stage 0 audit; #194 spec fixed; master plan written
 
 Current Phase: RunSmart analytics program Stage 0 (docs only); waiting for "go stage 1".

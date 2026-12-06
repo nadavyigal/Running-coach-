@@ -6,8 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { db, type WearableDevice } from "@/lib/db"
 import { trackAnalyticsEvent } from "@/lib/analytics"
 import { hasSeenGarminFirstAha } from "@/lib/garminFirstAhaStorage"
+import { buildGarminNativeRelayUrl, openGarminNativeRelay } from "@/lib/garmin/oauth-return"
 
-type CallbackStatus = "processing" | "success" | "error"
+type CallbackStatus = "processing" | "success" | "error" | "relay"
 
 function asString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null
@@ -41,6 +42,7 @@ function GarminCallbackContent() {
   const hasProcessedRef = useRef(false)
   const [status, setStatus] = useState<CallbackStatus>("processing")
   const [message, setMessage] = useState("Finalizing Garmin connection...")
+  const [relayUrl, setRelayUrl] = useState<string | null>(null)
 
   useEffect(() => {
     if (hasProcessedRef.current) return
@@ -49,6 +51,17 @@ function GarminCallbackContent() {
     const code = searchParams.get("code")
     const state = searchParams.get("state") ?? searchParams.get("oauth_state")
     const oauthError = searchParams.get("error")
+
+    // Started from the iPhone app: hand code + state back to the app, which
+    // finishes the exchange with its own session. Never exchange it here.
+    const nativeRelayUrl = buildGarminNativeRelayUrl({ state, code, error: oauthError })
+    if (nativeRelayUrl) {
+      setRelayUrl(nativeRelayUrl)
+      setStatus("relay")
+      setMessage("Returning to the app to finish connecting Garmin...")
+      openGarminNativeRelay(nativeRelayUrl)
+      return
+    }
 
     const completeOAuth = async () => {
       if (oauthError) {
@@ -146,6 +159,12 @@ function GarminCallbackContent() {
         <p className="mt-3 text-sm text-gray-700">{message}</p>
 
         {status === "processing" && <p className="mt-4 text-sm text-gray-500">Please wait...</p>}
+
+        {status === "relay" && relayUrl && (
+          <a href={relayUrl} className="mt-4 inline-block text-sm font-medium text-blue-700 underline">
+            Open the app
+          </a>
+        )}
 
         {status === "success" && (
           <p className="mt-4 text-sm text-green-700">Connection completed successfully.</p>

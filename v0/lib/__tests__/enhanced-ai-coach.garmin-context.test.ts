@@ -64,7 +64,7 @@ describe("buildGarminContext", () => {
         flags_json: {
           confidence: "high",
           readiness: { score: 84, label: "Ready to Train", confidence: "high" },
-          acwr: { zone: "sweet" },
+          acwr: { zone: "usual" },
         },
       },
       {
@@ -105,7 +105,7 @@ describe("buildGarminContext", () => {
       },
       load7d: {
         acwr: 1.1,
-        zone: "sweet",
+        zone: "usual",
         weeklyKm: 42,
       },
     })
