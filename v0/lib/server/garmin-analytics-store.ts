@@ -4,6 +4,7 @@ import { extractBodyBatteryDailySummary } from '@/lib/garmin/bodyBatteryTimeSeri
 import type { GarminDatasetKey } from '@/lib/server/garmin-export-store'
 import { getGarminOAuthState } from '@/lib/server/garmin-oauth-store'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { withGarminTelemetryRecords } from '@/lib/integrations/garmin/telemetryRecords'
 
 interface GarminSyncActivity {
   activityId: string | null
@@ -435,6 +436,40 @@ function dedupeByKey<T>(items: T[], keySelector: (item: T) => string): T[] {
   return Array.from(deduped.values())
 }
 
+function hasRouteRecords(telemetry: unknown): telemetry is { records: unknown[] } {
+  const records = (telemetry as { records?: unknown } | null)?.records
+  return Array.isArray(records) && records.length > 0
+}
+
+// A summary-only snapshot has no GPS samples, so its telemetry_json has no
+// `records`. The batch upsert writes the whole telemetry_json column, which would
+// wipe a route stored by an earlier delivery. Read the stored records for those
+// activities first and carry them over.
+async function loadStoredRouteRecords(
+  supabase: ReturnType<typeof createAdminClient>,
+  userId: number,
+  activityIds: string[]
+): Promise<Map<string, unknown[]>> {
+  const stored = new Map<string, unknown[]>()
+  for (const idChunk of chunk(activityIds, 200)) {
+    if (idChunk.length === 0) continue
+    const { data, error } = await supabase
+      .from('garmin_activities')
+      .select('activity_id, telemetry_json')
+      .eq('user_id', userId)
+      .in('activity_id', idChunk)
+    if (error) {
+      throw new Error(`Failed to read stored garmin_activities routes: ${error.message}`)
+    }
+    for (const row of (data ?? []) as Array<{ activity_id: unknown; telemetry_json: unknown }>) {
+      if (typeof row.activity_id === 'string' && hasRouteRecords(row.telemetry_json)) {
+        stored.set(row.activity_id, row.telemetry_json.records)
+      }
+    }
+  }
+  return stored
+}
+
 export async function persistGarminSyncSnapshot(input: PersistGarminSyncInput): Promise<PersistGarminSyncResult> {
   const { userId, activities, sleep, datasets } = input
 
@@ -469,7 +504,8 @@ export async function persistGarminSyncSnapshot(input: PersistGarminSyncInput): 
       source: 'garmin_sync',
       device_name: activity.deviceName ?? null,
       raw_json: activity,
-      telemetry_json: asRecord(activity.telemetry),
+      // Adds telemetry_json.records (GPS points for the iOS map) when samples exist.
+      telemetry_json: withGarminTelemetryRecords(asRecord(activity.telemetry)),
       updated_at: nowIso,
     })),
     (row) => `${row.user_id}:${row.activity_id}`
@@ -506,6 +542,17 @@ export async function persistGarminSyncSnapshot(input: PersistGarminSyncInput): 
     })),
     (row) => `${row.user_id}:${row.date}`
   )
+
+  const routelessIds = activityRows
+    .filter((row) => !hasRouteRecords(row.telemetry_json))
+    .map((row) => row.activity_id)
+  const storedRoutes = await loadStoredRouteRecords(supabase, userId, routelessIds)
+  for (const row of activityRows) {
+    const storedRecords = storedRoutes.get(row.activity_id)
+    if (storedRecords && !hasRouteRecords(row.telemetry_json)) {
+      row.telemetry_json = { ...row.telemetry_json, records: storedRecords }
+    }
+  }
 
   for (const activityChunk of chunk(activityRows, 500)) {
     if (activityChunk.length === 0) continue
