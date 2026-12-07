@@ -69,16 +69,8 @@ export default function ChallengesPage() {
     async (challengeId: string, selfReport = false) => {
       if (!userId) return
 
-      const query = new URLSearchParams({ userId: String(userId) })
-      if (selfReport) {
-        query.set('selfReport', 'true')
-      }
-
-      const response = await fetch(`/api/challenges/${encodeURIComponent(challengeId)}/progress?${query.toString()}`, {
-        headers: {
-          'x-user-id': String(userId),
-        },
-      })
+      const query = selfReport ? '?selfReport=true' : ''
+      const response = await fetch(`/api/challenges/${encodeURIComponent(challengeId)}/progress${query}`)
 
       if (!response.ok) {
         throw new Error('Failed to load challenge progress')

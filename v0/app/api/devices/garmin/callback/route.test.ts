@@ -21,6 +21,7 @@ const resolveGarminOAuthClientCredentialsMock = vi.hoisted(() =>
   }))
 )
 
+
 vi.mock('@/lib/security.middleware', () => ({
   withApiSecurity: (handler: unknown) => handler,
 }))

@@ -141,3 +141,101 @@ describe('getGarminConnectionByProviderUserId', () => {
     expect(state?.profileId).toBe('aaaa-profile')
   })
 })
+
+describe('getGarminConnectionOwner', () => {
+  beforeEach(() => {
+    createAdminClientMock.mockReset()
+    decryptTokenMock.mockClear()
+  })
+
+  function mockConnectionRow(row: Record<string, unknown> | null) {
+    const eq = vi.fn(() => ({ maybeSingle: vi.fn(async () => ({ data: row, error: null })) }))
+    createAdminClientMock.mockReturnValue({ from: vi.fn(() => ({ select: vi.fn(() => ({ eq })) })) })
+    return eq
+  }
+
+  it('returns the linked account without reading or decrypting tokens', async () => {
+    const eq = mockConnectionRow({ user_id: 42, auth_user_id: 'auth-owner' })
+    const { getGarminConnectionOwner } = await import('./garmin-oauth-store')
+
+    await expect(getGarminConnectionOwner(42)).resolves.toEqual({ authUserId: 'auth-owner' })
+    expect(eq).toHaveBeenCalledWith('user_id', 42)
+    expect(decryptTokenMock).not.toHaveBeenCalled()
+  })
+
+  it('returns null when there is no connection', async () => {
+    mockConnectionRow(null)
+    const { getGarminConnectionOwner } = await import('./garmin-oauth-store')
+
+    await expect(getGarminConnectionOwner(42)).resolves.toBeNull()
+  })
+})
+
+describe('getGarminAccountForAuthUser', () => {
+  const PROFILE_ID = '3f2b8c1e-9d4a-4e7b-8a6c-1b2d3e4f5a6b'
+
+  beforeEach(() => {
+    createAdminClientMock.mockReset()
+  })
+
+  function mockTables(profile: { id: string } | null, connections: Array<{ user_id: number; status: string }>) {
+    const or = vi.fn(() => ({ order: async () => ({ data: connections, error: null }) }))
+    createAdminClientMock.mockReturnValue({
+      from: (table: string) =>
+        table === 'profiles'
+          ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: profile, error: null }) }) }) }
+          : { select: () => ({ or }) },
+    })
+    return or
+  }
+
+  it('returns a stable numeric key for a UUID profile with no connection yet', async () => {
+    mockTables({ id: PROFILE_ID }, [])
+    const { getGarminAccountForAuthUser } = await import('./garmin-oauth-store')
+
+    const first = await getGarminAccountForAuthUser('auth-owner')
+    const second = await getGarminAccountForAuthUser('auth-owner')
+
+    expect(first).toMatchObject({ profileId: PROFILE_ID, hasConnection: false, activeConnectionUserIds: [] })
+    expect(Number.isSafeInteger(first?.userId)).toBe(true)
+    expect(first!.userId).toBeGreaterThan(0)
+    expect(second?.userId).toBe(first?.userId)
+  })
+
+  it('reuses the key of a connection linked to the account or, for older rows, to its profile', async () => {
+    const or = mockTables({ id: PROFILE_ID }, [{ user_id: 3, status: 'connected' }])
+    const { getGarminAccountForAuthUser } = await import('./garmin-oauth-store')
+
+    await expect(getGarminAccountForAuthUser('auth-owner')).resolves.toEqual({
+      userId: 3,
+      profileId: PROFILE_ID,
+      hasConnection: true,
+      activeConnectionUserIds: [3],
+    })
+    expect(or).toHaveBeenCalledWith(
+      `auth_user_id.eq.auth-owner,and(auth_user_id.is.null,profile_id.eq.${PROFILE_ID})`
+    )
+  })
+
+  it('lists every row of the account that is not revoked or disconnected, newest key first', async () => {
+    mockTables({ id: PROFILE_ID }, [
+      { user_id: 9, status: 'connected' },
+      { user_id: 3, status: 'revoked' },
+      { user_id: 2, status: 'error' },
+      { user_id: 1, status: 'disconnected' },
+    ])
+    const { getGarminAccountForAuthUser } = await import('./garmin-oauth-store')
+
+    await expect(getGarminAccountForAuthUser('auth-owner')).resolves.toMatchObject({
+      userId: 9,
+      activeConnectionUserIds: [9, 2],
+    })
+  })
+
+  it('returns null when the account has no profile', async () => {
+    mockTables(null, [])
+    const { getGarminAccountForAuthUser } = await import('./garmin-oauth-store')
+
+    await expect(getGarminAccountForAuthUser('auth-owner')).resolves.toBeNull()
+  })
+})

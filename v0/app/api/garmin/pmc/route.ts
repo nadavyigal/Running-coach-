@@ -5,12 +5,6 @@ import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
-function parseUserId(value: string | null): number | null {
-  if (!value) return null
-  const parsed = Number.parseInt(value, 10)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
-}
-
 function parseDays(value: string | null): number {
   if (!value) return 90
   const parsed = Number.parseInt(value, 10)
@@ -20,12 +14,7 @@ function parseDays(value: string | null): number {
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl
-  const userId = parseUserId(searchParams.get('userId'))
   const days = parseDays(searchParams.get('days'))
-
-  if (!userId) {
-    return NextResponse.json({ error: 'Valid userId is required' }, { status: 400 })
-  }
 
   const supabase = await createClient()
   const {
@@ -46,7 +35,8 @@ export async function GET(request: NextRequest) {
   const { data, error } = await supabase
     .from('garmin_activities')
     .select('start_time, duration_s, avg_hr, distance_m, sport')
-    .eq('user_id', userId)
+    // Scoped to the signed-in account only. A `userId` query param is the browser's
+    // local id, which is not the Garmin key, so it is ignored.
     .eq('auth_user_id', user.id)
     .gte('start_time', rangeStart.toISOString())
     .order('start_time', { ascending: true })

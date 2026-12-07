@@ -44,7 +44,7 @@ test('browse challenges, join one, and view progress', async ({ page }) => {
     })
   })
 
-  await page.route('**/api/challenges/challenge-1/progress?**', async (route) => {
+  await page.route('**/api/challenges/challenge-1/progress**', async (route) => {
     const url = new URL(route.request().url())
     if (url.searchParams.get('selfReport') === 'true') {
       completedToday = true
