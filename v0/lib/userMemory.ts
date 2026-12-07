@@ -3,7 +3,14 @@ import type { Goal, Plan, Route, Run, User, Workout } from '@/lib/db'
 import { db } from '@/lib/db'
 import { dbUtils } from '@/lib/dbUtils'
 import { logger } from '@/lib/logger'
-import { USER_MEMORY_KEY_HEADER, USER_MEMORY_KEY_PATTERN } from '@/lib/userMemoryKey'
+import {
+  NO_BACKUP_BASE,
+  SIGNED_OUT_OWNER,
+  USER_MEMORY_BASE_HEADER,
+  USER_MEMORY_KEY_HEADER,
+  USER_MEMORY_KEY_PATTERN,
+  USER_MEMORY_OWNER_HEADER,
+} from '@/lib/userMemoryKey'
 
 const DEVICE_ID_KEY = 'runsmart_device_id'
 const MEMORY_KEY_STORAGE_KEY = 'runsmart_user_memory_key'
@@ -172,76 +179,222 @@ export const buildUserMemorySnapshot = async (userId: number): Promise<UserMemor
   }
 }
 
-export const syncUserMemory = async (userId: number): Promise<void> => {
-  if (typeof window === 'undefined') return
+const OWNER_STORAGE_KEY = 'runsmart_memory_owner'
+const BASE_STORAGE_KEY = 'runsmart_memory_base'
+const LEGACY_CLAIM_DONE_KEY = 'runsmart_memory_legacy_claim_done'
 
+// Bumped whenever the local data changes owner, so a sync that started before is dropped.
+let ownerGeneration = 0
+
+const readStorage = (key: string): string | null => {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+const writeStorage = (key: string, value: string | null): void => {
+  try {
+    if (value === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, value)
+  } catch (error) {
+    logger.warn('[user-memory] Failed to write localStorage:', error)
+  }
+}
+
+/** The account (Supabase user id or SIGNED_OUT_OWNER) that owns the local data, or null if unbound. */
+export const getLocalDataOwner = (): string | null =>
+  typeof window === 'undefined' ? null : readStorage(OWNER_STORAGE_KEY)
+
+const unbindLocalData = (): void => {
+  ownerGeneration += 1
+  writeStorage(OWNER_STORAGE_KEY, null)
+  writeStorage(BASE_STORAGE_KEY, null)
+}
+
+const bindLocalData = (owner: string, base: string | null): void => {
+  ownerGeneration += 1
+  writeStorage(OWNER_STORAGE_KEY, owner)
+  writeStorage(BASE_STORAGE_KEY, base)
+}
+
+export const syncUserMemory = async (userId: number, owner: string): Promise<void> => {
+  if (typeof window === 'undefined') return
+  if (getLocalDataOwner() !== owner) return
+
+  const generation = ownerGeneration
   const snapshot = await buildUserMemorySnapshot(userId)
   if (!snapshot) return
+
+  // The account changed while the snapshot was read: it belongs to the previous one.
+  if (generation !== ownerGeneration || getLocalDataOwner() !== owner) return
+
+  const headers = { ...userMemoryHeaders(), [USER_MEMORY_OWNER_HEADER]: owner }
+  if (owner !== SIGNED_OUT_OWNER) {
+    const base = readStorage(BASE_STORAGE_KEY)
+    if (!base) return
+    headers[USER_MEMORY_BASE_HEADER] = base
+  }
 
   try {
     const response = await fetch('/api/user-memory', {
       method: 'PUT',
-      headers: userMemoryHeaders(),
+      headers,
       body: JSON.stringify({ snapshot }),
     })
 
     if (!response.ok) {
       logger.warn('[user-memory] Sync failed:', await response.text())
+      return
+    }
+
+    const payload = await response.json().catch(() => null)
+    if (typeof payload?.updatedAt === 'string' && generation === ownerGeneration) {
+      writeStorage(BASE_STORAGE_KEY, payload.updatedAt)
     }
   } catch (error) {
     logger.error('[user-memory] Sync request failed:', error)
   }
 }
 
-export const restoreUserMemory = async (): Promise<User | null> => {
-  if (typeof window === 'undefined') return null
+type StoredBackup = { snapshot: UserMemorySnapshot | null; updatedAt: string | null }
 
+const fetchBackup = async (): Promise<StoredBackup | null> => {
   try {
     const response = await fetch('/api/user-memory', {
       method: 'GET',
       headers: userMemoryHeaders(),
       cache: 'no-store',
     })
-
-    if (!response.ok) {
-      return null
-    }
+    if (!response.ok) return null
 
     const payload = await response.json()
-    const snapshot = payload?.snapshot as UserMemorySnapshot | undefined
-    if (!snapshot?.user) {
-      return null
+    return {
+      snapshot: (payload?.snapshot as UserMemorySnapshot | null) ?? null,
+      updatedAt: typeof payload?.updatedAt === 'string' ? payload.updatedAt : null,
+    }
+  } catch (error) {
+    logger.warn('[user-memory] Restore request failed:', error)
+    return null
+  }
+}
+
+const writeSnapshotToLocal = async (snapshot: UserMemorySnapshot): Promise<User> => {
+  const restoredUser = reviveDates(snapshot.user)
+
+  await db.transaction('rw', [db.users, db.plans, db.workouts, db.goals, db.runs, db.routes], async () => {
+    await db.users.put(restoredUser)
+
+    if (snapshot.plan) {
+      await db.plans.put(reviveDates(snapshot.plan))
     }
 
-    const restoredUser = reviveDates(snapshot.user)
+    if (snapshot.workouts?.length) {
+      await db.workouts.bulkPut(snapshot.workouts.map((workout) => reviveDates(workout)))
+    }
 
-    await db.transaction('rw', [db.users, db.plans, db.workouts, db.goals, db.runs, db.routes], async () => {
-      await db.users.put(restoredUser)
+    if (snapshot.goals?.length) {
+      await db.goals.bulkPut(snapshot.goals.map((goal) => reviveDates(goal)))
+    }
 
-      if (snapshot.plan) {
-        await db.plans.put(reviveDates(snapshot.plan))
-      }
+    if (snapshot.runs?.length) {
+      await db.runs.bulkPut(snapshot.runs.map((run) => reviveDates(run)))
+    }
 
-      if (snapshot.workouts?.length) {
-        await db.workouts.bulkPut(snapshot.workouts.map((workout) => reviveDates(workout)))
-      }
+    if (snapshot.routes?.length) {
+      await db.routes.bulkPut(snapshot.routes.map((route) => reviveDates(route)))
+    }
+  })
 
-      if (snapshot.goals?.length) {
-        await db.goals.bulkPut(snapshot.goals.map((goal) => reviveDates(goal)))
-      }
+  return restoredUser
+}
 
-      if (snapshot.runs?.length) {
-        await db.runs.bulkPut(snapshot.runs.map((run) => reviveDates(run)))
-      }
+export const restoreUserMemory = async (): Promise<User | null> => {
+  if (typeof window === 'undefined') return null
 
-      if (snapshot.routes?.length) {
-        await db.routes.bulkPut(snapshot.routes.map((route) => reviveDates(route)))
-      }
-    })
+  const backup = await fetchBackup()
+  if (!backup?.snapshot?.user) return null
 
-    return restoredUser
+  try {
+    return await writeSnapshotToLocal(backup.snapshot)
   } catch (error) {
     logger.warn('[user-memory] Restore failed:', error)
     return null
   }
+}
+
+// Sign-in claim (POST /api/user-memory): moves this browser's signed-out backup, or
+// once per browser its legacy device-id backup, into the account if it has none.
+const claimBackup = async (): Promise<{ claimed: string | null; updatedAt?: string } | null> => {
+  const legacyDeviceId = readStorage(LEGACY_CLAIM_DONE_KEY) ? null : readStorage(DEVICE_ID_KEY)
+
+  try {
+    const response = await fetch('/api/user-memory', {
+      method: 'POST',
+      headers: userMemoryHeaders(),
+      body: JSON.stringify(legacyDeviceId ? { legacyDeviceId } : {}),
+    })
+    if (!response.ok) return null
+
+    writeStorage(LEGACY_CLAIM_DONE_KEY, '1')
+    const payload = await response.json()
+    return {
+      claimed: typeof payload?.claimed === 'string' ? payload.claimed : null,
+      ...(typeof payload?.updatedAt === 'string' ? { updatedAt: payload.updatedAt } : {}),
+    }
+  } catch (error) {
+    logger.warn('[user-memory] Claim request failed:', error)
+    return null
+  }
+}
+
+/**
+ * Binds the local data to the session's account before any upload. Returns true
+ * once uploads for `sessionOwner` are safe; false leaves uploads off (network error).
+ *   - Same owner: nothing to do, unless an account's backup base is unknown.
+ *   - Signed out to an account (sign-in): claim this browser's backup into the
+ *     account if it has none; otherwise the account backup replaces local data.
+ *   - One account to another, or to signed out: local data is cleared first, then
+ *     the new account's backup (if any) is restored.
+ */
+export const bindLocalDataToAccount = async (sessionOwner: string): Promise<boolean> => {
+  if (typeof window === 'undefined') return false
+
+  const localOwner = getLocalDataOwner()
+  const signingIntoAccount = sessionOwner !== SIGNED_OUT_OWNER
+  if (localOwner === sessionOwner && (!signingIntoAccount || readStorage(BASE_STORAGE_KEY))) return true
+
+  const localWasSignedOut = localOwner === null || localOwner === SIGNED_OUT_OWNER
+  unbindLocalData()
+
+  let cleared = false
+  if (!localWasSignedOut && localOwner !== sessionOwner) {
+    await dbUtils.clearDatabase()
+    cleared = true
+  }
+
+  if (!signingIntoAccount) {
+    bindLocalData(SIGNED_OUT_OWNER, null)
+    return true
+  }
+
+  if (localWasSignedOut) {
+    const claim = await claimBackup()
+    if (!claim) return false
+    if (claim.claimed && claim.updatedAt) {
+      bindLocalData(sessionOwner, claim.updatedAt)
+      return true
+    }
+  }
+
+  const backup = await fetchBackup()
+  if (!backup) return false
+
+  if (backup.snapshot?.user) {
+    if (!cleared) await dbUtils.clearDatabase()
+    await writeSnapshotToLocal(backup.snapshot)
+  }
+  bindLocalData(sessionOwner, backup.updatedAt ?? NO_BACKUP_BASE)
+  return true
 }

@@ -4,7 +4,9 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import type { User, Plan, Goal, Run, Workout } from "@/lib/db"
 import { dbUtils } from "@/lib/dbUtils"
 import { syncUserRunData } from "@/lib/run-recording"
-import { restoreUserMemory, syncUserMemory } from "@/lib/userMemory"
+import { bindLocalDataToAccount, syncUserMemory } from "@/lib/userMemory"
+import { SIGNED_OUT_OWNER } from "@/lib/userMemoryKey"
+import { useAuth } from "@/lib/auth-context"
 import { useGarminRealtime } from "@/lib/hooks/useGarminRealtime"
 
 // ============================================================================
@@ -127,6 +129,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [isInitialized, setIsInitialized] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const memorySyncTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // The account the local data must belong to; null until auth has loaded.
+  const { user: authUser, loading: authLoading } = useAuth()
+  const sessionOwner = authLoading ? null : authUser?.id ?? SIGNED_OUT_OWNER
+  // Set once the local data is bound to sessionOwner. Backups upload only then.
+  const [uploadOwner, setUploadOwner] = useState<string | null>(null)
 
   const userId = user?.id ?? null
   useGarminRealtime(userId)
@@ -286,27 +294,31 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     await Promise.all([refreshRuns(), refreshPlan()])
   }, [refreshPlan, refreshRuns, userId])
 
-  // Initial load
+  // Initial load, and again whenever the signed-in account changes: the local data
+  // is bound to the account (claimed, restored or cleared) before it is read.
   useEffect(() => {
+    if (!sessionOwner) return
+    let cancelled = false
+
     const initialize = async () => {
+      setUploadOwner(null)
       setIsLoading(true)
       setError(null)
 
       try {
+        const bound = await bindLocalDataToAccount(sessionOwner)
+        if (cancelled) return
         const currentUser = await dbUtils.getCurrentUser()
-        if (!currentUser) {
-          const restored = await restoreUserMemory()
-          if (restored) {
-            setUser(restored)
-          } else {
-            setIsLoading(false)
-            setIsInitialized(true)
-          }
-          return
-        }
+        if (cancelled) return
 
         setUser(currentUser)
+        if (!currentUser) {
+          setIsLoading(false)
+          setIsInitialized(true)
+        }
+        if (bound) setUploadOwner(sessionOwner)
       } catch (err) {
+        if (cancelled) return
         console.error("[DataContext] Failed to initialize:", err)
         setError("Failed to initialize")
         setIsLoading(false)
@@ -315,7 +327,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
 
     initialize()
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [sessionOwner])
 
   // Load data when user is set, and sync on first load to fix stale goal progress
   useEffect(() => {
@@ -337,17 +352,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           })
         })
     }
-  }, [user?.id, refresh])
+  }, [user?.id, uploadOwner, refresh])
 
   useEffect(() => {
-    if (!user?.id) return
+    if (!user?.id || !uploadOwner || uploadOwner !== sessionOwner) return
 
     if (memorySyncTimeout.current) {
       clearTimeout(memorySyncTimeout.current)
     }
 
     memorySyncTimeout.current = setTimeout(() => {
-      syncUserMemory(user.id).catch((syncError) => {
+      syncUserMemory(user.id, uploadOwner).catch((syncError) => {
         console.warn("[DataContext] User memory sync failed:", syncError)
       })
     }, 2000)
@@ -360,6 +375,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
   }, [
     user?.id,
+    uploadOwner,
+    sessionOwner,
     user?.updatedAt ? new Date(user.updatedAt).getTime() : 0,
     plan?.id,
     plan?.updatedAt ? new Date(plan.updatedAt).getTime() : 0,

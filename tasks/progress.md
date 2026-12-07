@@ -1,3 +1,12 @@
+# 2026-12-07: User-memory backups bound to the signed-in account (split from #206)
+
+Current Phase: API hardening; backup ownership moved out of #206 (founder Q1). Branch cursor/user-memory-account-backup from main.
+Active Story: Reapplied c4d8e190 (row key from the session or a signed-out key hash). Added: local data records its owning account; DataContext binds it (claim, restore or clear) before reading and allows uploads only after; uploads carry the owner and the route returns 409 on mismatch; an in-flight sync is dropped on account change; an account backup is created only by a browser that saw none and replaced only when its base matches updated_at (409 otherwise); POST sign-in claim moves the signed-out backup, or once per browser the legacy raw device-id backup (founder Q2), into an empty account row by renaming its key. No migration.
+Next Recommended Story: Reviews on the new PR; founder yes to merge. Known: signing out clears local data on the browser (restorable from the account); a signed-out backup is left in place when the account already has one.
+Blockers: Founder yes.
+Last Validation: vitest full suite (10 shards) 1,633 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
 # 2026-12-07: Clear new npm audit failures (dompurify bump, tar and glob allowlist)
 
 Current Phase: CI repair; branch cursor/audit-tar-dompurify from main.
