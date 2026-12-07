@@ -131,14 +131,14 @@ Base and Recent load use 42- and 7-day EWMAs over daily load totals. Freshness u
 - Verify load, zone and trend empty states, neutral copy and iOS daily snapshot freshness against the actual build selected for release. Review the Garmin first-run plan caution copy under the same rule against injury-risk claims.
 - Before launching a new server-stored metric, carry method, version and source provenance on the canonical workout. Use the [workout sync plan](runsmart-workout-sync.md#32-cross-source-dedupe) for canonical dedupe, stable identity and the once-per-run debrief proposal. Cross-source duplicates count once in shared analytics. Test recomputation after enrichment or deletion, including [Garmin-derived fields](runsmart-workout-sync.md#4-phase-3-direct-garmin-push-via-the-official-activity-api). Persisted fields and any related migration remain separate approval items.
 
-## 7. Decisions and remaining questions
+## 7. Decisions, 2026-12-07
 
-D6 approved the shared method hierarchy. D7 approved both personal anchors with pace first when supported. D8 approved local computation for on-device runs and server computation for Garmin data already held there. D11 approved neutral metric names. These decisions cover the model. Sharing new health-derived values and adding schema require separate approval.
+D6 approved the shared method hierarchy. D7 approved both personal anchors with pace first when supported. D8 approved local computation for on-device runs and server computation for Garmin data already held there. D11 approved neutral metric names. Sharing new health-derived values and adding schema require separate approval.
 
-1. **What should the Garmin pace follow-up include?** Recommend Garmin running activities with usable pushed routes and a valid threshold first. Keep the HR fallback and agree on a shared rule for non-running and unknown sports before promising parity across charts.
-2. **Should cloud debriefs or coach views receive new HealthKit-derived metrics?** Recommend on-device debrief metrics today. Evaluate a default-off, revocable derived-summary opt-in separately from raw streams under workout sync decision 6.2. Define audience, retention and deletion before enabling either use.
-3. **Should we persist per-run load now?** Recommend holding storage until the canonical-run and provenance contract is approved. Require method and model version and recompute on source changes.
-4. **Is the RPE mapping ready for cross-method comparisons?** Recommend using the current mapping with its method label while testing matched runs. Set an acceptable agreement threshold from validation before making an equivalence claim.
+1. **Garmin pace follow-up.** Start with Garmin running activities that have usable pushed GPS and a personal threshold. Keep the HR fallback. Agree on a shared rule for non-running and unlabelled activities before claiming chart parity.
+2. **HealthKit-derived metrics.** Keep them on device for now. Evaluate a default-off, revocable opt-in for derived summaries separately from raw streams under workout sync decision 6.2. Define recipients, retention and deletion before enabling cloud or coach use.
+3. **Persisted load.** Wait for approved canonical dedupe and source provenance before storing shared per-run load. When approved, store the method and model version and recompute when source data changes.
+4. **RPE comparison.** Keep the current method label and validate matched runs before setting an agreement threshold or claiming RPE load is comparable to pace or HR load.
 
 ## 8. Debrief integration
 
