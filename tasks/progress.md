@@ -1,3 +1,10 @@
+# 2026-12-07: Refresh web PR #211 after the tar audit fix
+
+Current Phase: Re-run GitHub checks against the current main branch.
+Active Story: Merged main with the two dev-only tar advisory exceptions. Preserved the main and PR progress entries.
+Last Validation: Merge conflict limited to the progress log. GitHub checks pending.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #211 reworked to the simpler backup rules (founder decision)
 
 Current Phase: API hardening; #211 (cursor/user-memory-account-backup) reworked, origin/main merged in (progress.md conflict only, both entries kept).
@@ -23,6 +30,14 @@ Active Story: Reapplied c4d8e190 (row key from the session or a signed-out key h
 Next Recommended Story: Reviews on the new PR; founder yes to merge. Known: signing out clears local data on the browser (restorable from the account); a signed-out backup is left in place when the account already has one.
 Blockers: Founder yes.
 Last Validation: vitest full suite (10 shards) 1,633 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
+# 2026-12-07: Two node-tar advisories under the existing dev-only audit exception
+
+Current Phase: Restore the web CI audit gate.
+Active Story: Add GHSA-343g-5v7x-x325 and GHSA-5qxq-cgm8-6j7r to the existing @capacitor/cli node-tar exception. The lockfile marks both @capacitor/cli and tar as development dependencies.
+Next Recommended Story: Verify GitHub CI, then merge on existing founder approval and refresh #209, #211 and #212 from main.
+Last Validation: npm audit --package-lock-only returned no advisory IDs outside the configured allowlist. No dependency versions or lockfile changed. The exact audit-ci command passed locally. GitHub refused to cancel the earlier run, so this progress update triggers CI on a new head.
 Last Updated: 2026-12-07
 
 # 2026-12-07: Challenge progress reads only the signed-in account (security fix)
