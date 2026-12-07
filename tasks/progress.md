@@ -1,3 +1,12 @@
+# 2026-12-07: #206 follow-up: First Aha and PMC read the session account's Garmin data
+
+Current Phase: API auth gaps (#206). Codex P2: /api/garmin/first-aha looked up the connection by the browser's local user id.
+Active Story: first-aha now takes the connection from getGarminAccountForAuthUser (session), ignores x-user-id and ?userId, and no longer returns 403 on an id collision. garmin/pmc (same pattern) now filters garmin_activities by the session's auth_user_id only. Reported, not fixed: challenges/[id]/progress reads garmin_activities and challenge_enrollments by a client userId with the admin client and optional auth; the Garmin data routes behind blockGarminRoute() still parse a client userId and must move to the session account before they reopen.
+Next Recommended Story: Founder decision on the user-memory backup findings (c, d), on removing getGarminConnectionOwner, and on the challenges progress route.
+Blockers: User-memory findings still block #206 merge.
+Last Validation: vitest full suite (10 shards) 1,683 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #206 follow-up: disconnect revokes every active row; callback resolves the local user first
 
 Current Phase: API auth gaps (#206). Two new CodeRabbit findings on the Garmin fix.
