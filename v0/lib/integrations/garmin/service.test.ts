@@ -247,3 +247,60 @@ describe('enqueueGarminImportJobsForEvent', () => {
     expect(upsertGarminConnectionMock).not.toHaveBeenCalled()
   })
 })
+
+describe('Garmin Starter tier: no backfill', () => {
+  beforeEach(() => {
+    vi.unstubAllEnvs()
+    createAdminClientMock.mockReset()
+    getGarminOAuthStateMock.mockReset()
+    upsertGarminConnectionMock.mockClear()
+  })
+
+  it('does not queue a backfill job when the tier is Starter (unset)', async () => {
+    const { enqueueGarminBackfillJob } = await import('./service')
+
+    const result = await enqueueGarminBackfillJob({ userId: 42, profileId: 'profile-1' })
+
+    expect(result).toBeNull()
+    expect(createAdminClientMock).not.toHaveBeenCalled()
+  })
+
+  it('still reaches the job table when the tier is enterprise', async () => {
+    vi.stubEnv('GARMIN_ACCESS_TIER', 'enterprise')
+    createAdminClientMock.mockImplementation(() => {
+      throw new Error('admin client reached')
+    })
+    const { enqueueGarminBackfillJob } = await import('./service')
+
+    await expect(enqueueGarminBackfillJob({ userId: 42 })).rejects.toThrow('admin client reached')
+    vi.unstubAllEnvs()
+  })
+
+  it('drains an already-queued backfill job as a no-op under Starter', async () => {
+    const { processGarminImportJob } = await import('./service')
+
+    const result = await processGarminImportJob({
+      id: 'job-backfill-1',
+      webhook_event_id: null,
+      user_id: 42,
+      profile_id: 'profile-1',
+      provider_user_id: 'garmin-user-1',
+      source_activity_id: 'backfill:42',
+      job_type: 'backfill',
+      status: 'running',
+      priority: 1,
+      run_after: '2026-03-01T06:00:00.000Z',
+      locked_at: null,
+      locked_by: null,
+      attempt_count: 1,
+      last_error: null,
+      payload: { lookbackDays: 30 },
+      created_at: '2026-03-01T06:00:00.000Z',
+      updated_at: '2026-03-01T06:00:00.000Z',
+    } as never)
+
+    expect(result).toEqual({ imported: 0, duplicates: 0 })
+    expect(getGarminOAuthStateMock).not.toHaveBeenCalled()
+    expect(upsertGarminConnectionMock).not.toHaveBeenCalled()
+  })
+})

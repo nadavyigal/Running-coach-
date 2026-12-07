@@ -91,6 +91,20 @@ async function handleGarminCallback(req: ApiRequest) {
       )
     }
 
+    // The state names the account that started the connection. A different
+    // signed-in account must not complete it with an intercepted code + state.
+    const authUserIdFromSession = await resolveAuthUserId()
+    if (authUserIdFromSession && authUserId && authUserIdFromSession !== authUserId) {
+      logger.warn('Garmin callback rejected: signed-in user does not match OAuth state owner')
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'This Garmin connection was started by a different account',
+        },
+        { status: 403 }
+      )
+    }
+
     let clientId: string
     let clientSecret: string
     try {
@@ -225,10 +239,7 @@ async function handleGarminCallback(req: ApiRequest) {
       warnings.push(`Permissions fetch failed (${permissionsResponse.status})`)
     }
 
-    const [authUserIdFromSession, profileIdFromSession] = await Promise.all([
-      resolveAuthUserId(),
-      resolveCurrentProfileId(),
-    ])
+    const profileIdFromSession = await resolveCurrentProfileId()
     const resolvedAuthUserId = authUserIdFromSession ?? authUserId ?? null
     const resolvedProfileId = profileIdFromSession ?? profileId ?? null
     const nowIso = new Date().toISOString()
