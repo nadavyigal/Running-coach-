@@ -80,6 +80,8 @@ vi.mock("@/lib/goalDiscoveryEngine", () => ({
 
 // ai/garmin-insights is switched off in production; open the guard so its session gate stays covered.
 vi.mock("@/lib/server/garmin-route-guard", () => ({ blockGarminRoute: () => null }))
+// The session account owns profile 1.
+vi.mock("@/lib/server/garmin-oauth-store", () => ({ getProfileIdForAuthUser: async () => 1 }))
 
 import * as chat from "@/app/api/chat/route"
 import * as aiActivity from "@/app/api/ai-activity/route"

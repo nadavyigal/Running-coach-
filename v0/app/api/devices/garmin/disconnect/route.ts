@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { withApiSecurity, ApiRequest } from '@/lib/security.middleware'
 import { logger } from '@/lib/logger'
 import { requireApiUser } from '@/lib/api-auth'
-import { getGarminConnectionOwner, revokeGarminConnection } from '@/lib/server/garmin-oauth-store'
+import { getGarminConnectionOwner, getProfileIdForAuthUser, revokeGarminConnection } from '@/lib/server/garmin-oauth-store'
 
 async function handleDisconnect(req: ApiRequest) {
   try {
@@ -31,8 +31,13 @@ async function handleDisconnect(req: ApiRequest) {
 
     // `userId` comes from the client, so it only counts if that connection is
     // linked to the signed-in account.
+    // Older connections have no auth_user_id; their owner is the account whose profile
+    // has this id, so that runner can always disconnect.
     const owner = await getGarminConnectionOwner(userId)
-    if (owner?.authUserId !== auth.user.id) {
+    const ownsConnection = owner?.authUserId
+      ? owner.authUserId === auth.user.id
+      : (await getProfileIdForAuthUser(auth.user.id)) === userId
+    if (!ownsConnection) {
       return NextResponse.json(
         {
           success: false,

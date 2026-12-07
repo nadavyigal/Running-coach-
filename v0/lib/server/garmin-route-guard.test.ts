@@ -21,8 +21,6 @@ const BLOCKED_ROUTES: Array<{ route: string; methods: Array<'GET' | 'POST'>; loa
   { route: 'ai/garmin-insights', methods: ['GET', 'POST'], load: () => import('@/app/api/ai/garmin-insights/route') },
   { route: 'devices/garmin/activities', methods: ['GET'], load: () => import('@/app/api/devices/garmin/activities/route') },
   { route: 'devices/garmin/backfill', methods: ['POST'], load: () => import('@/app/api/devices/garmin/backfill/route') },
-  { route: 'devices/garmin/callback', methods: ['POST'], load: () => import('@/app/api/devices/garmin/callback/route') },
-  { route: 'devices/garmin/connect', methods: ['POST'], load: () => import('@/app/api/devices/garmin/connect/route') },
   { route: 'devices/garmin/diagnose', methods: ['GET'], load: () => import('@/app/api/devices/garmin/diagnose/route') },
   { route: 'devices/garmin/runs', methods: ['GET'], load: () => import('@/app/api/devices/garmin/runs/route') },
   { route: 'devices/garmin/sleep', methods: ['GET'], load: () => import('@/app/api/devices/garmin/sleep/route') },
@@ -38,6 +36,14 @@ const BLOCKED_ROUTES: Array<{ route: string; methods: Array<'GET' | 'POST'>; loa
   { route: 'garmin/reports/weekly', methods: ['GET', 'POST'], load: () => import('@/app/api/garmin/reports/weekly/route') },
   { route: 'garmin/status', methods: ['GET'], load: () => import('@/app/api/garmin/status/route') },
   { route: 'garmin/sync', methods: ['POST'], load: () => import('@/app/api/garmin/sync/route') },
+]
+
+// The connect flow follows GARMIN_CONNECT_ENABLED. Each takes the account from the
+// session or the encrypted OAuth state.
+const CONNECT_FLOW_ROUTES: Array<{ route: string; method: 'GET' | 'POST'; load: () => Promise<RouteModule> }> = [
+  { route: 'devices/garmin/connect', method: 'POST', load: () => import('@/app/api/devices/garmin/connect/route') },
+  { route: 'devices/garmin/callback', method: 'POST', load: () => import('@/app/api/devices/garmin/callback/route') },
+  { route: '/garmin/connect', method: 'GET', load: () => import('@/app/garmin/connect/route') },
 ]
 
 // Garmin routes that stay reachable, with the check that protects each one.
@@ -70,7 +76,7 @@ describe('switched-off Garmin routes', () => {
 
   beforeAll(() => {
     vi.stubGlobal('fetch', fetchMock)
-    // The old connect flag must not be able to reopen anything.
+    // The connect flag must not reopen any data route.
     vi.stubEnv('GARMIN_CONNECT_ENABLED', 'true')
   })
 
@@ -108,16 +114,6 @@ describe('switched-off Garmin routes', () => {
     30_000
   )
 
-  it('switches off the native connect entry at /garmin/connect', async () => {
-    const { GET } = await import('@/app/garmin/connect/route')
-    const res = await GET(new NextRequest('http://localhost/garmin/connect', { headers: { authorization: 'Bearer not-a-real-token' } }))
-
-    expect(res.status).toBe(503)
-    expect((await res.json()).code).toBe('GARMIN_UNAVAILABLE')
-    expect(createAdminClientMock).not.toHaveBeenCalled()
-    expect(garminCalls()).toEqual([])
-  })
-
   it('classifies every route in the Garmin API folders as switched off or protected', () => {
     const apiDir = path.resolve(__dirname, '../../app/api')
     const found = ['ai/garmin-insights', 'garmin', 'devices/garmin'].flatMap((root) =>
@@ -126,6 +122,44 @@ describe('switched-off Garmin routes', () => {
         .map((file) => path.posix.join(root, path.dirname(file).split(path.sep).join('/')))
     )
 
-    expect(found.sort()).toEqual([...BLOCKED_ROUTES.map((entry) => entry.route), ...OPEN_ROUTES].sort())
+    expect(found.sort()).toEqual(
+      [
+        ...BLOCKED_ROUTES.map((entry) => entry.route),
+        ...CONNECT_FLOW_ROUTES.filter((entry) => !entry.route.startsWith('/')).map((entry) => entry.route),
+        ...OPEN_ROUTES,
+      ].sort()
+    )
   })
+})
+
+describe('Garmin connect flow follows GARMIN_CONNECT_ENABLED', () => {
+  afterAll(() => {
+    vi.unstubAllEnvs()
+  })
+
+  async function call(entry: (typeof CONNECT_FLOW_ROUTES)[number]) {
+    const mod = await entry.load()
+    const handler = mod[entry.method] as Handler
+    const res = await handler(buildRequest(entry.route.replace(/^\//, ''), entry.method), { params: {} })
+    return { status: res.status, body: await res.json().catch(() => ({})) }
+  }
+
+  it.each(CONNECT_FLOW_ROUTES)('$route is switched off while the flag is off', async (entry) => {
+    vi.stubEnv('GARMIN_CONNECT_ENABLED', 'false')
+    const { status, body } = await call(entry)
+
+    expect(status).toBe(503)
+    expect(body.code).toBe('GARMIN_UNAVAILABLE')
+  }, 30_000)
+
+  it.each(CONNECT_FLOW_ROUTES)('$route is reachable while the flag is on', async (entry) => {
+    vi.stubEnv('GARMIN_CONNECT_ENABLED', 'true')
+    createAdminClientMock.mockImplementation(() => {
+      throw new Error('stop after the gate')
+    })
+    const { body } = await call(entry)
+
+    // Past the gate the handler runs (and fails on the stubbed client or the fake token).
+    expect(body.code).not.toBe('GARMIN_UNAVAILABLE')
+  }, 30_000)
 })

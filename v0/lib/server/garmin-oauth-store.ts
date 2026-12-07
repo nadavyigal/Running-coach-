@@ -321,6 +321,23 @@ export async function deleteGarminTokens(userId: number): Promise<void> {
 }
 
 /** The account a connection is linked to, for ownership checks. Does not touch tokens. */
+/** The numeric profile id (Garmin `user_id`) of a signed-in account, or null. */
+export async function getProfileIdForAuthUser(authUserId: string): Promise<number | null> {
+  const supabase = createAdminClient()
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('auth_user_id', authUserId)
+    .maybeSingle()
+
+  if (error) {
+    throw new Error(`Failed to read profiles: ${error.message}`)
+  }
+
+  const id = Number((data as { id: unknown } | null)?.id)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
 export async function getGarminConnectionOwner(
   userId: number
 ): Promise<{ authUserId: string | null } | null> {

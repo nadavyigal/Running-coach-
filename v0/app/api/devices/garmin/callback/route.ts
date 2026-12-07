@@ -9,7 +9,7 @@ import {
   upsertGarminConnection,
   upsertGarminTokens,
 } from '@/lib/server/garmin-oauth-store'
-import { blockGarminRoute } from '@/lib/server/garmin-route-guard'
+import { blockGarminConnectFlow } from '@/lib/server/garmin-route-guard'
 
 const GARMIN_TOKEN_URL = 'https://diauth.garmin.com/di-oauth2-service/oauth/token'
 const GARMIN_PROFILE_URL = 'https://apis.garmin.com/wellness-api/rest/user/id'
@@ -36,7 +36,7 @@ async function resolveCurrentProfileId(): Promise<string | null> {
 }
 
 async function handleGarminCallback(req: ApiRequest) {
-  const blocked = blockGarminRoute()
+  const blocked = blockGarminConnectFlow()
   if (blocked) return blocked
 
   try {

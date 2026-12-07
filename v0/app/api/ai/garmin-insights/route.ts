@@ -13,6 +13,7 @@ import { captureAIGeneration } from "@/lib/ai-observability"
 import { requireApiUser } from "@/lib/api-auth"
 import { providerOptionsFor, selectModel } from "@/lib/ai/models"
 import { blockGarminRoute } from "@/lib/server/garmin-route-guard"
+import { getProfileIdForAuthUser } from "@/lib/server/garmin-oauth-store"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -26,15 +27,6 @@ function parseInsightType(value: unknown): GarminInsightType {
   return "daily"
 }
 
-function parseUserId(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.round(value)
-  if (typeof value === "string" && value.trim().length > 0) {
-    const parsed = Number.parseInt(value, 10)
-    if (Number.isFinite(parsed) && parsed > 0) return parsed
-  }
-  return null
-}
-
 function parseOptionalString(value: unknown): string | null {
   if (typeof value !== "string") return null
   const normalized = value.trim()
@@ -45,10 +37,14 @@ export async function GET(req: Request): Promise<Response> {
   const blocked = blockGarminRoute()
   if (blocked) return blocked
 
+  const auth = await requireApiUser(req)
+  if (auth.response) return auth.response
+
+  // The runner comes from the session. A userId in the query never selects another account.
   const { searchParams } = new URL(req.url)
-  const userId = parseUserId(searchParams.get("userId"))
+  const userId = await getProfileIdForAuthUser(auth.user.id)
   if (!userId) {
-    return NextResponse.json({ success: false, error: "Valid userId is required" }, { status: 400 })
+    return NextResponse.json({ success: false, error: "RunSmart profile not found" }, { status: 404 })
   }
 
   const typeParam = searchParams.get("type")
@@ -106,9 +102,9 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 })
   }
 
-  const userId = parseUserId(body.userId)
+  const userId = await getProfileIdForAuthUser(auth.user.id)
   if (!userId) {
-    return NextResponse.json({ error: "Valid userId is required" }, { status: 400 })
+    return NextResponse.json({ error: "RunSmart profile not found" }, { status: 404 })
   }
 
   const insightType = parseInsightType(body.insightType ?? body.type)

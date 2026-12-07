@@ -6,8 +6,14 @@ const fetchLatestInsightMock = vi.hoisted(() => vi.fn())
 
 // Signed-in: these tests cover the route behind the session gate. The gate itself is
 // covered by lib/api-auth.test.ts and __tests__/openai-routes-auth-gate.api.test.ts.
+const requireApiUserMock = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/api-auth", () => ({
-  requireApiUser: async () => ({ user: { id: "test-user" } }),
+  requireApiUser: (...args: unknown[]) => requireApiUserMock(...args),
+}))
+
+// The signed-in account test-user owns profile 42.
+vi.mock("@/lib/server/garmin-oauth-store", () => ({
+  getProfileIdForAuthUser: async (authUserId: string) => (authUserId === "test-user" ? 42 : null),
 }))
 
 vi.mock("@ai-sdk/openai", () => ({
@@ -32,6 +38,7 @@ describe("/api/ai/garmin-insights", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     process.env.OPENAI_API_KEY = "test-key"
+    requireApiUserMock.mockResolvedValue({ user: { id: "test-user" } })
   })
 
   it("streams generated insight from structured summary", async () => {
@@ -96,5 +103,30 @@ describe("/api/ai/garmin-insights", () => {
     expect(payload.insight.type).toBe("weekly")
     expect(payload.insight.text).toContain("42km")
   })
-})
 
+  it("GET needs a signed-in user", async () => {
+    requireApiUserMock.mockResolvedValue({ response: new Response(null, { status: 401 }) })
+
+    const response = await GET(new Request("http://localhost:3000/api/ai/garmin-insights?userId=42"))
+
+    expect(response.status).toBe(401)
+    expect(fetchLatestInsightMock).not.toHaveBeenCalled()
+  })
+
+  it("GET and POST read the signed-in runner, never the userId sent", async () => {
+    fetchLatestInsightMock.mockResolvedValue(null)
+    buildInsightSummaryForUserMock.mockResolvedValue(null)
+
+    await GET(new Request("http://localhost:3000/api/ai/garmin-insights?userId=7"))
+    await POST(
+      new Request("http://localhost:3000/api/ai/garmin-insights", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: 7 }),
+      })
+    )
+
+    expect(fetchLatestInsightMock).toHaveBeenCalledWith(expect.objectContaining({ userId: 42 }))
+    expect(buildInsightSummaryForUserMock).toHaveBeenCalledWith(expect.objectContaining({ userId: 42 }))
+  })
+})

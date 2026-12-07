@@ -5,13 +5,15 @@ import { GARMIN_CONNECT_DISABLED_MESSAGE, isGarminConnectEnabled } from '@/lib/s
 import { resolveGarminOAuthClientId } from '@/lib/server/garmin-credentials';
 import { GARMIN_OAUTH_AUTHORIZE_URL } from '@/lib/server/garmin-endpoints';
 import { generateSignedState, generateCodeVerifier, generateCodeChallenge } from '../oauth-state';
-import { blockGarminRoute } from '@/lib/server/garmin-route-guard';
+import { blockGarminConnectFlow } from '@/lib/server/garmin-route-guard';
+import { requireApiUser } from '@/lib/api-auth';
+import { getProfileIdForAuthUser } from '@/lib/server/garmin-oauth-store';
 import { GARMIN_RETURN_FLAGS, returnFlagForNativeUri, type GarminReturnFlag } from '@/lib/garmin/oauth-return';
 import { resolveRegisteredGarminRedirectUri } from '@/lib/server/garmin-redirect';
 
 // POST - Initiate Garmin OAuth 2.0 PKCE flow (SECURED)
 async function handleGarminConnect(req: ApiRequest) {
-  const blocked = blockGarminRoute()
+  const blocked = blockGarminConnectFlow()
   if (blocked) return blocked
 
   try {
@@ -23,14 +25,17 @@ async function handleGarminConnect(req: ApiRequest) {
       }, { status: 503 });
     }
 
-    const { userId, authUserId, profileId, redirectUri } = await req.json();
+    const auth = await requireApiUser(req);
+    if (auth.response) return auth.response;
 
-    // Security: Validate userId
-    if (!userId || typeof userId !== 'number' || userId <= 0) {
+    // The account comes from the session. userId, authUserId and profileId in the body are ignored.
+    const { redirectUri } = await req.json();
+    const userId = await getProfileIdForAuthUser(auth.user.id);
+    if (!userId) {
       return NextResponse.json({
         success: false,
-        error: 'Valid User ID is required'
-      }, { status: 400 });
+        error: 'RunSmart profile not found'
+      }, { status: 404 });
     }
 
     // Security: Validate and sanitize redirectUri
@@ -104,12 +109,6 @@ async function handleGarminConnect(req: ApiRequest) {
       oauthRedirectUri = registeredRedirectUri;
     }
 
-    const normalizedAuthUserId = typeof authUserId === 'string' && authUserId.trim().length > 0
-      ? authUserId.trim()
-      : null;
-    const normalizedProfileId = typeof profileId === 'string' && profileId.trim().length > 0
-      ? profileId.trim()
-      : null;
 
     let clientId: string;
     try {
@@ -137,8 +136,8 @@ async function handleGarminConnect(req: ApiRequest) {
       userId,
       oauthRedirectUri,
       codeVerifier,
-      normalizedAuthUserId,
-      normalizedProfileId,
+      auth.user.id,
+      String(userId),
       returnFlag
     );
 

@@ -2,7 +2,7 @@ import 'server-only'
 
 import { NextResponse } from 'next/server'
 
-import { GARMIN_CONNECT_DISABLED_MESSAGE } from '@/lib/server/garmin-connect-gate'
+import { GARMIN_CONNECT_DISABLED_MESSAGE, isGarminConnectEnabled } from '@/lib/server/garmin-connect-gate'
 
 export const GARMIN_UNAVAILABLE_CODE = 'GARMIN_UNAVAILABLE'
 
@@ -25,4 +25,14 @@ export function blockGarminRoute(): NextResponse | null {
     { success: false, error: GARMIN_CONNECT_DISABLED_MESSAGE, code: GARMIN_UNAVAILABLE_CODE },
     { status: 503, headers: { 'Cache-Control': 'no-store' } }
   )
+}
+
+/**
+ * The connect flow only: the native relay (/garmin/connect), POST
+ * /api/devices/garmin/connect and the OAuth callback. Open while
+ * GARMIN_CONNECT_ENABLED is on. Each of these takes the account from the
+ * session or from the encrypted OAuth state, never from the request body.
+ */
+export function blockGarminConnectFlow(): NextResponse | null {
+  return isGarminConnectEnabled() ? null : blockGarminRoute()
 }

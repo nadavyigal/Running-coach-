@@ -1,3 +1,12 @@
+# 2026-12-07: #206 Garmin connect follows the flag; insights and disconnect fixes
+
+Current Phase: API auth gaps (#206, includes #205). Founder 2026-12-06: GARMIN_CONNECT_ENABLED goes on at the device test pass, so the connect flow must work with it on.
+Active Story: Connect flow (/garmin/connect relay, POST /api/devices/garmin/connect, POST /api/devices/garmin/callback) now follows GARMIN_CONNECT_ENABLED via blockGarminConnectFlow(); every Garmin data route stays switched off. POST connect now needs a signed-in user and takes the account from the session (body userId, authUserId, profileId ignored). ai/garmin-insights GET needs a signed-in user; GET and POST read the session's profile, not the userId sent. Disconnect accepts an older connection with no auth_user_id when the runner's own profile id matches.
+Next Recommended Story: Founder yes to merge, then the Supabase service key swap; then close #205, #190, #191.
+Blockers: Founder must type "yes". Known gap kept: signed-out user-memory backups saved under the old raw deviceId are unreachable. Garmin backfill after connect is queued for garmin-worker-drain, whose pg_cron job is paused in production, so connect can succeed with no activities arriving until the worker runs again.
+Last Validation: vitest full suite 1,674 passed, 0 failed, 5 skipped; tsc --noEmit clean; eslint on changed files 0 errors.
+Last Updated: 2026-12-07
+
 # 2026-12-06: #191 review fix (cursor/api-auth-gaps-191)
 
 Current Phase: API auth gaps; Garmin client routes switched off. Founder 2026-12-06: keep #191's blanket block, Garmin is out of this test round.

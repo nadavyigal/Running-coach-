@@ -5,8 +5,15 @@ const resolveGarminOAuthClientIdMock = vi.hoisted(() =>
   vi.fn(() => ({ clientId: 'garmin-client-id', mode: 'commercial' }))
 )
 
-// The route is switched off in production; open the guard to test the handler behind it.
-vi.mock('@/lib/server/garmin-route-guard', () => ({ blockGarminRoute: () => null }))
+
+// Signed in as auth-user-1, whose profile is 42. Body ids are ignored.
+vi.mock('@/lib/api-auth', () => ({
+  requireApiUser: async () => ({ user: { id: 'auth-user-1' } }),
+}))
+
+vi.mock('@/lib/server/garmin-oauth-store', () => ({
+  getProfileIdForAuthUser: async (authUserId: string) => (authUserId === 'auth-user-1' ? 42 : null),
+}))
 
 vi.mock('@/lib/security.middleware', () => ({
   withApiSecurity: (handler: any) => handler,
@@ -77,16 +84,16 @@ describe('/api/devices/garmin/connect', () => {
     expect(authUrl.searchParams.get('scope')).toBeNull()
   })
 
-  it('prefers a request redirect URI and carries auth/profile IDs in signed state', async () => {
+  it('prefers a request redirect URI and carries the session account in signed state', async () => {
     const { POST } = await loadRoute()
 
     const req = new Request('http://localhost/api/devices/garmin/connect', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        userId: 42,
-        authUserId: ' auth-user-1 ',
-        profileId: ' profile-1 ',
+        userId: 7,
+        authUserId: 'auth-someone-else',
+        profileId: 'profile-7',
         redirectUri: 'https://preview.runsmart-ai.com/garmin/callback',
       }),
     })
@@ -102,7 +109,7 @@ describe('/api/devices/garmin/connect', () => {
       'https://preview.runsmart-ai.com/garmin/callback',
       'pkce-verifier',
       'auth-user-1',
-      'profile-1',
+      '42',
       'w'
     )
   })
@@ -132,7 +139,7 @@ describe('/api/devices/garmin/connect', () => {
       'https://runsmart-ai.com/garmin/callback',
       'pkce-verifier',
       'auth-user-1',
-      'profile-1',
+      '42',
       'n'
     )
   })
@@ -196,7 +203,7 @@ describe('/api/devices/garmin/connect', () => {
       'https://runsmart-ai.com/garmin/callback',
       'pkce-verifier',
       'auth-user-1',
-      'profile-1',
+      '42',
       'c'
     )
   })
