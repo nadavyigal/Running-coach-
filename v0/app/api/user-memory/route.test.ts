@@ -74,16 +74,24 @@ const USER_B = { id: '00000000-0000-4000-8000-00000000000b' }
 const KEY_1 = 'a'.repeat(64)
 const KEY_2 = 'b'.repeat(64)
 const LEGACY_DEVICE_ID = '3f2b8c1a-9d4e-4f7a-b2c6-1a5e8d0f9b34'
+const LEGACY_USER = { id: 1, createdAt: '2025-03-14T09:26:53.589Z' }
+const LEGACY_SNAPSHOT = { owner: 'legacy', user: LEGACY_USER }
+const LEGACY_PROOF = createHash('sha256').update(`${LEGACY_USER.id}:${LEGACY_USER.createdAt}`).digest('hex')
+const legacyClaim = (legacyDeviceId: string, legacyProofs: unknown = [LEGACY_PROOF]) => ({ legacyDeviceId, legacyProofs })
 const authKey = (user: { id: string }) => `user_memory:auth:${user.id}`
 const capKey = (key: string) => `user_memory:cap:${createHash('sha256').update(key).digest('hex')}`
 
+let sessionUser: { id: string } | null = null
+
 function signedIn(user: { id: string } | null) {
+  sessionUser = user
   requireApiUserMock.mockResolvedValue(user ? { user } : { response: new Response(null, { status: 401 }) })
 }
 
-function getRequest(opts: { key?: string; query?: string } = {}) {
+function getRequest(opts: { key?: string; query?: string; owner?: string } = {}) {
   const headers: Record<string, string> = {}
   if (opts.key) headers[KEY_HEADER] = opts.key
+  if (opts.owner) headers['x-runsmart-memory-owner'] = opts.owner
   return new Request(`http://localhost/api/user-memory${opts.query ?? ''}`, { headers })
 }
 
@@ -95,8 +103,9 @@ function putRequest(body: unknown, opts: { key?: string; owner?: string; base?: 
   return new Request('http://localhost/api/user-memory', { method: 'PUT', headers, body: JSON.stringify(body) })
 }
 
-function claimRequest(body: unknown, key?: string) {
-  const headers: Record<string, string> = { 'content-type': 'application/json' }
+// Sent for the current session's account unless `owner` names another.
+function claimRequest(body: unknown, key?: string, owner = sessionUser?.id ?? 'signed-out') {
+  const headers: Record<string, string> = { 'content-type': 'application/json', 'x-runsmart-memory-owner': owner }
   if (key) headers[KEY_HEADER] = key
   return new Request('http://localhost/api/user-memory', { method: 'POST', headers, body: JSON.stringify(body) })
 }
@@ -131,6 +140,17 @@ describe('/api/user-memory', () => {
 
       signedIn(USER_B)
       expect((await readBackup(await GET(getRequest()))).snapshot).toBeNull()
+    })
+
+    it('a restore asked for A while the session is B returns nothing', async () => {
+      await firstAccountWrite(USER_B, { owner: 'B' })
+
+      signedIn(USER_B)
+      const res = await GET(getRequest({ owner: USER_A.id }))
+
+      expect(res.status).toBe(409)
+      expect((await res.json()).code).toBe('BACKUP_OWNER_MISMATCH')
+      expect((await readBackup(await GET(getRequest({ owner: USER_B.id })))).snapshot).toEqual({ owner: 'B' })
     })
 
     it('another account cannot overwrite the backup, even by sending its ids', async () => {
@@ -283,6 +303,18 @@ describe('/api/user-memory', () => {
       expect(table.get(capKey(KEY_1))?.snapshot).toEqual({ owner: 'signed-out runner' })
     })
 
+    it('refuses a claim sent for another account than the session', async () => {
+      await PUT(putRequest({ snapshot: { owner: 'signed-out runner' } }, { key: KEY_1, owner: 'signed-out' }))
+
+      signedIn(USER_B)
+      const res = await POST(claimRequest({}, KEY_1, USER_A.id))
+
+      expect(res.status).toBe(409)
+      expect((await res.json()).code).toBe('BACKUP_OWNER_MISMATCH')
+      expect(table.has(authKey(USER_B))).toBe(false)
+      expect(table.has(capKey(KEY_1))).toBe(true)
+    })
+
     it('needs a signed-in session', async () => {
       const res = await POST(claimRequest({ legacyDeviceId: LEGACY_DEVICE_ID }, KEY_1))
 
@@ -293,7 +325,7 @@ describe('/api/user-memory', () => {
 
   describe('legacy device-id backup', () => {
     beforeEach(() => {
-      table.set(LEGACY_DEVICE_ID, { device_id: LEGACY_DEVICE_ID, snapshot: { owner: 'legacy' }, updated_at: nextUpdatedAt() })
+      table.set(LEGACY_DEVICE_ID, { device_id: LEGACY_DEVICE_ID, snapshot: LEGACY_SNAPSHOT, updated_at: nextUpdatedAt() })
       table.set('garmin_export:12345:activities:abc', {
         device_id: 'garmin_export:12345:activities:abc',
         snapshot: { raw: true },
@@ -303,14 +335,14 @@ describe('/api/user-memory', () => {
 
     it('is claimed once into an empty account and refused to a second account', async () => {
       signedIn(USER_A)
-      const first = await (await POST(claimRequest({ legacyDeviceId: LEGACY_DEVICE_ID }))).json()
+      const first = await (await POST(claimRequest(legacyClaim(LEGACY_DEVICE_ID)))).json()
 
       signedIn(USER_B)
-      const second = await (await POST(claimRequest({ legacyDeviceId: LEGACY_DEVICE_ID }))).json()
+      const second = await (await POST(claimRequest(legacyClaim(LEGACY_DEVICE_ID)))).json()
 
       expect(first.claimed).toBe('legacy')
       expect(second.claimed).toBeNull()
-      expect(table.get(authKey(USER_A))?.snapshot).toEqual({ owner: 'legacy' })
+      expect(table.get(authKey(USER_A))?.snapshot).toEqual(LEGACY_SNAPSHOT)
       expect(table.has(authKey(USER_B))).toBe(false)
       expect(table.has(LEGACY_DEVICE_ID)).toBe(false)
     })
@@ -319,23 +351,37 @@ describe('/api/user-memory', () => {
       await firstAccountWrite(USER_A, { owner: 'A' })
 
       signedIn(USER_A)
-      const body = await (await POST(claimRequest({ legacyDeviceId: LEGACY_DEVICE_ID }))).json()
+      const body = await (await POST(claimRequest(legacyClaim(LEGACY_DEVICE_ID)))).json()
 
       expect(body.claimed).toBeNull()
       expect(table.get(authKey(USER_A))?.snapshot).toEqual({ owner: 'A' })
-      expect(table.get(LEGACY_DEVICE_ID)?.snapshot).toEqual({ owner: 'legacy' })
+      expect(table.get(LEGACY_DEVICE_ID)?.snapshot).toEqual(LEGACY_SNAPSHOT)
     })
 
     it.each(['garmin_export:12345:activities:abc', authKey(USER_B), capKey(KEY_1), '%'])(
       'refuses to claim the non-device-id row %j',
       async (legacyDeviceId) => {
         signedIn(USER_A)
-        const res = await POST(claimRequest({ legacyDeviceId }))
+        const res = await POST(claimRequest(legacyClaim(legacyDeviceId)))
 
         expect((await res.json()).claimed).toBeNull()
         expect(table.has(authKey(USER_A))).toBe(false)
       }
     )
+
+    it.each([
+      ['no proof', null],
+      ['an empty proof list', []],
+      ['a proof of another local user', [createHash('sha256').update('1:2020-01-01T00:00:00.000Z').digest('hex')]],
+      ['a malformed proof', ['not-a-hash']],
+    ])('a leaked device id with %s claims nothing', async (_label, legacyProofs) => {
+      signedIn(USER_A)
+      const body = await (await POST(claimRequest(legacyClaim(LEGACY_DEVICE_ID, legacyProofs)))).json()
+
+      expect(body.claimed).toBeNull()
+      expect(table.has(authKey(USER_A))).toBe(false)
+      expect(table.get(LEGACY_DEVICE_ID)?.snapshot).toEqual(LEGACY_SNAPSHOT)
+    })
 
     it('a device id alone reads nothing', async () => {
       const res = await GET(getRequest({ query: `?deviceId=${LEGACY_DEVICE_ID}` }))
@@ -347,7 +393,7 @@ describe('/api/user-memory', () => {
     it('a device id in the body cannot overwrite a stored row', async () => {
       await PUT(putRequest({ deviceId: LEGACY_DEVICE_ID, snapshot: { owner: 'attacker' } }, { key: KEY_2, owner: 'signed-out' }))
 
-      expect(table.get(LEGACY_DEVICE_ID)?.snapshot).toEqual({ owner: 'legacy' })
+      expect(table.get(LEGACY_DEVICE_ID)?.snapshot).toEqual(LEGACY_SNAPSHOT)
       expect(table.get('garmin_export:12345:activities:abc')?.snapshot).toEqual({ raw: true })
     })
   })

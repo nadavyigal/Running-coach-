@@ -6,12 +6,14 @@ import { requireApiUser } from '@/lib/api-auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   LEGACY_DEVICE_ID_PATTERN,
+  LEGACY_PROOF_PATTERN,
   NO_BACKUP_BASE,
   SIGNED_OUT_OWNER,
   USER_MEMORY_BASE_HEADER,
   USER_MEMORY_KEY_HEADER,
   USER_MEMORY_KEY_PATTERN,
   USER_MEMORY_OWNER_HEADER,
+  legacyProofInput,
 } from '@/lib/userMemoryKey'
 
 const TABLE_NAME = 'user_memory_snapshots'
@@ -54,6 +56,11 @@ function ownerRequired(): NextResponse {
   )
 }
 
+// The browser names the account it is acting for. If the session changed since,
+// the request belongs to someone else and is refused.
+const ownerHeaderMatches = (request: Request, accountId: string | null): boolean =>
+  (request.headers.get(USER_MEMORY_OWNER_HEADER)?.trim() ?? '') === (accountId ?? SIGNED_OUT_OWNER)
+
 function conflict(code: 'BACKUP_OWNER_MISMATCH' | 'BACKUP_NOT_RESTORED', error: string): NextResponse {
   return NextResponse.json({ error, code }, { status: 409, headers: NO_STORE })
 }
@@ -76,6 +83,9 @@ function adminClient() {
 export async function GET(request: Request) {
   const owner = await resolveOwner(request)
   if (!owner) return ownerRequired()
+  if (request.headers.has(USER_MEMORY_OWNER_HEADER) && !ownerHeaderMatches(request, owner.accountId)) {
+    return conflict('BACKUP_OWNER_MISMATCH', 'The session no longer belongs to this account.')
+  }
 
   const supabase = adminClient()
   if (!supabase) return NextResponse.json({ error: 'Supabase admin client unavailable' }, { status: 503 })
@@ -103,10 +113,7 @@ export async function PUT(request: Request) {
   const owner = await resolveOwner(request)
   if (!owner) return ownerRequired()
 
-  // The browser names the account it built the snapshot for. If the session
-  // changed since, the snapshot belongs to someone else and is not stored.
-  const claimedOwner = request.headers.get(USER_MEMORY_OWNER_HEADER)?.trim() ?? ''
-  if (claimedOwner !== (owner.accountId ?? SIGNED_OUT_OWNER)) {
+  if (!ownerHeaderMatches(request, owner.accountId)) {
     return conflict('BACKUP_OWNER_MISMATCH', 'This backup was built for a different account.')
   }
 
@@ -181,15 +188,20 @@ export async function PUT(request: Request) {
 // signed-in account, only while the account has no backup:
 //   1. the signed-out backup (proof: the backup key header);
 //   2. a legacy raw device-id backup (proof: the device id this browser kept in
-//      localStorage; the browser sends it once, on its first sign-in).
+//      localStorage, plus a hash of the local user the backup was built from,
+//      since old builds exposed device ids in URLs and logs; the browser sends
+//      them once, on its first sign-in).
 // The move renames the row's key to the account's key in one UPDATE. The unique
 // device_id refuses it when the account already has a backup, and the old key no
 // longer exists afterwards, so the same backup cannot be claimed twice.
 export async function POST(request: Request) {
   const auth = await requireApiUser(request)
   if (auth.response) return auth.response
+  if (!ownerHeaderMatches(request, auth.user.id)) {
+    return conflict('BACKUP_OWNER_MISMATCH', 'The session no longer belongs to this account.')
+  }
 
-  let payload: { legacyDeviceId?: unknown } = {}
+  let payload: { legacyDeviceId?: unknown; legacyProofs?: unknown } = {}
   try {
     payload = await request.json()
   } catch {
@@ -200,7 +212,12 @@ export async function POST(request: Request) {
   const signedOutKey = signedOutRowKey(request)
   if (signedOutKey) sources.push({ kind: 'signed_out', rowKey: signedOutKey })
   const legacyDeviceId = typeof payload.legacyDeviceId === 'string' ? payload.legacyDeviceId.trim().toLowerCase() : ''
-  if (LEGACY_DEVICE_ID_PATTERN.test(legacyDeviceId)) sources.push({ kind: 'legacy', rowKey: legacyDeviceId })
+  const proofs = Array.isArray(payload.legacyProofs)
+    ? payload.legacyProofs.slice(0, 10).filter((proof): proof is string => typeof proof === 'string' && LEGACY_PROOF_PATTERN.test(proof))
+    : []
+  if (LEGACY_DEVICE_ID_PATTERN.test(legacyDeviceId) && proofs.length > 0) {
+    sources.push({ kind: 'legacy', rowKey: legacyDeviceId })
+  }
 
   if (sources.length === 0) return NextResponse.json({ claimed: null }, { headers: NO_STORE })
 
@@ -208,6 +225,20 @@ export async function POST(request: Request) {
   if (!supabase) return NextResponse.json({ error: 'Supabase admin client unavailable' }, { status: 503 })
 
   for (const source of sources) {
+    if (source.kind === 'legacy') {
+      const { data: legacyRow, error: readError } = await supabase
+        .from(TABLE_NAME)
+        .select('snapshot')
+        .eq('device_id', source.rowKey)
+        .maybeSingle()
+      if (readError) {
+        if (isMissingTableError(readError)) return NextResponse.json({ claimed: null, disabled: true })
+        return NextResponse.json({ error: 'Failed to claim backup' }, { status: 500 })
+      }
+      const proofInput = legacyProofInput((legacyRow?.snapshot as { user?: { id?: unknown; createdAt?: unknown } } | null)?.user)
+      if (!proofInput || !proofs.includes(createHash('sha256').update(proofInput).digest('hex'))) continue
+    }
+
     const { data, error } = await supabase
       .from(TABLE_NAME)
       .update({ device_id: accountRowKey(auth.user.id) })

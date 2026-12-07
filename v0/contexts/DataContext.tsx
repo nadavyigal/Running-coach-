@@ -4,7 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import type { User, Plan, Goal, Run, Workout } from "@/lib/db"
 import { dbUtils } from "@/lib/dbUtils"
 import { syncUserRunData } from "@/lib/run-recording"
-import { bindLocalDataToAccount, syncUserMemory } from "@/lib/userMemory"
+import { bindLocalDataToAccount, captureLocalDataGuard, syncUserMemory } from "@/lib/userMemory"
 import { SIGNED_OUT_OWNER } from "@/lib/userMemoryKey"
 import { useAuth } from "@/lib/auth-context"
 import { useGarminRealtime } from "@/lib/hooks/useGarminRealtime"
@@ -60,6 +60,8 @@ export type DataContextValue = {
 }
 
 const DataContext = createContext<DataContextValue | null>(null)
+
+const BIND_RETRY_MS = 30_000
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -135,6 +137,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const sessionOwner = authLoading ? null : authUser?.id ?? SIGNED_OUT_OWNER
   // Set once the local data is bound to sessionOwner. Backups upload only then.
   const [uploadOwner, setUploadOwner] = useState<string | null>(null)
+  // Bumped to bind again: after a failed bind (offline) or a stale backup base.
+  const [bindAttempt, setBindAttempt] = useState(0)
 
   const userId = user?.id ?? null
   useGarminRealtime(userId)
@@ -299,6 +303,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!sessionOwner) return
     let cancelled = false
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
+    const retryBind = () => {
+      if (!cancelled) setBindAttempt((attempt) => attempt + 1)
+    }
 
     const initialize = async () => {
       setUploadOwner(null)
@@ -316,7 +324,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           setIsLoading(false)
           setIsInitialized(true)
         }
-        if (bound) setUploadOwner(sessionOwner)
+        if (bound) {
+          setUploadOwner(sessionOwner)
+        } else {
+          retryTimer = setTimeout(retryBind, BIND_RETRY_MS)
+          window.addEventListener("online", retryBind, { once: true })
+        }
       } catch (err) {
         if (cancelled) return
         console.error("[DataContext] Failed to initialize:", err)
@@ -329,28 +342,35 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     initialize()
     return () => {
       cancelled = true
+      if (retryTimer) clearTimeout(retryTimer)
+      window.removeEventListener("online", retryBind)
     }
-  }, [sessionOwner])
+  }, [sessionOwner, bindAttempt])
 
   // Load data when user is set, and sync on first load to fix stale goal progress
   useEffect(() => {
-    if (user?.id) {
-      // First, sync to recalculate goal progress from runs (fixes stale data)
-      syncUserRunData(user.id)
-        .then((result) => {
-          if (result.updatedGoals > 0) {
-            console.log(`[DataContext] Synced ${result.updatedGoals} goals on startup`)
-          }
+    if (!user?.id) return
+    let cancelled = false
+    const localDataUnchanged = captureLocalDataGuard()
+
+    // First, sync to recalculate goal progress from runs (fixes stale data)
+    syncUserRunData(user.id, () => !cancelled && localDataUnchanged())
+      .then((result) => {
+        if (result.updatedGoals > 0) {
+          console.log(`[DataContext] Synced ${result.updatedGoals} goals on startup`)
+        }
+      })
+      .catch((err) => {
+        console.warn("[DataContext] Sync on startup failed:", err)
+      })
+      .finally(() => {
+        // Then refresh to load all data
+        refresh().then(() => {
+          setIsInitialized(true)
         })
-        .catch((err) => {
-          console.warn("[DataContext] Sync on startup failed:", err)
-        })
-        .finally(() => {
-          // Then refresh to load all data
-          refresh().then(() => {
-            setIsInitialized(true)
-          })
-        })
+      })
+    return () => {
+      cancelled = true
     }
   }, [user?.id, uploadOwner, refresh])
 
@@ -362,7 +382,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
 
     memorySyncTimeout.current = setTimeout(() => {
-      syncUserMemory(user.id, uploadOwner).catch((syncError) => {
+      syncUserMemory(user.id, uploadOwner)
+        .then((rebind) => {
+          if (rebind) setBindAttempt((attempt) => attempt + 1)
+        })
+        .catch((syncError) => {
         console.warn("[DataContext] User memory sync failed:", syncError)
       })
     }, 2000)

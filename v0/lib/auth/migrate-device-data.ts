@@ -32,7 +32,7 @@ export async function linkDeviceToUser(profileId: string): Promise<void> {
     const supabase = createClient()
 
     // Link device_id to authenticated user in user_memory_snapshots
-    logger.info('[Migration] Linking device_id to profile:', deviceId)
+    logger.info('[Migration] Linking this device to the profile')
 
     const { error: updateError } = await supabase
       .from('user_memory_snapshots')

@@ -20,3 +20,15 @@ export const NO_BACKUP_BASE = 'none'
 // `${Date.now()}-${hex}` where crypto.randomUUID was missing.
 export const LEGACY_DEVICE_ID_PATTERN =
   /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{13}-[0-9a-f]{6,16})$/
+
+// Proof for the legacy claim that the browser holds the local user the legacy
+// backup was built from, not only its device id (which old builds put in URLs and
+// logs). The browser sends SHA-256 hex of this string for each local user.
+export const LEGACY_PROOF_PATTERN = /^[0-9a-f]{64}$/
+
+export const legacyProofInput = (user: { id?: unknown; createdAt?: unknown } | null | undefined): string | null => {
+  if (!user || typeof user.id !== 'number') return null
+  const createdAt = new Date(user.createdAt as string | number | Date)
+  if (Number.isNaN(createdAt.getTime())) return null
+  return `${user.id}:${createdAt.toISOString()}`
+}

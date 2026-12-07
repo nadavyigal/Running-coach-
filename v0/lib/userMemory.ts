@@ -10,6 +10,7 @@ import {
   USER_MEMORY_KEY_HEADER,
   USER_MEMORY_KEY_PATTERN,
   USER_MEMORY_OWNER_HEADER,
+  legacyProofInput,
 } from '@/lib/userMemoryKey'
 
 const DEVICE_ID_KEY = 'runsmart_device_id'
@@ -182,8 +183,11 @@ export const buildUserMemorySnapshot = async (userId: number): Promise<UserMemor
 const OWNER_STORAGE_KEY = 'runsmart_memory_owner'
 const BASE_STORAGE_KEY = 'runsmart_memory_base'
 const LEGACY_CLAIM_DONE_KEY = 'runsmart_memory_legacy_claim_done'
+// Owner recorded while a bind clears or replaces local data. A bind interrupted
+// midway leaves it, so the next bind treats the local data as another account's.
+const BINDING_OWNER = 'binding'
 
-// Bumped whenever the local data changes owner, so a sync that started before is dropped.
+// Bumped whenever the local data changes owner, so work that started before is dropped.
 let ownerGeneration = 0
 
 const readStorage = (key: string): string | null => {
@@ -207,9 +211,15 @@ const writeStorage = (key: string, value: string | null): void => {
 export const getLocalDataOwner = (): string | null =>
   typeof window === 'undefined' ? null : readStorage(OWNER_STORAGE_KEY)
 
-const unbindLocalData = (): void => {
+/** A check that turns false once the local data changes owner. Long local writes test it before each write. */
+export const captureLocalDataGuard = (): (() => boolean) => {
+  const generation = ownerGeneration
+  return () => generation === ownerGeneration
+}
+
+const markLocalDataBinding = (): void => {
   ownerGeneration += 1
-  writeStorage(OWNER_STORAGE_KEY, null)
+  writeStorage(OWNER_STORAGE_KEY, BINDING_OWNER)
   writeStorage(BASE_STORAGE_KEY, null)
 }
 
@@ -219,23 +229,35 @@ const bindLocalData = (owner: string, base: string | null): void => {
   writeStorage(BASE_STORAGE_KEY, base)
 }
 
-export const syncUserMemory = async (userId: number, owner: string): Promise<void> => {
-  if (typeof window === 'undefined') return
-  if (getLocalDataOwner() !== owner) return
+// Clearing local data also replaces the signed-out backup key, so a signed-out
+// backup from before the clear cannot be claimed into the next account.
+const clearLocalData = async (): Promise<void> => {
+  await dbUtils.clearDatabase()
+  writeStorage(MEMORY_KEY_STORAGE_KEY, null)
+}
+
+/**
+ * Uploads the local snapshot for `owner`. Resolves true when the server refused
+ * the stored base as stale: the base is then cleared and the caller must bind
+ * again, which restores the newer account backup before uploads resume.
+ */
+export const syncUserMemory = async (userId: number, owner: string): Promise<boolean> => {
+  if (typeof window === 'undefined') return false
+  if (getLocalDataOwner() !== owner) return false
 
   const generation = ownerGeneration
+  // Captured before the snapshot is read, so a write by another tab in between is refused.
+  const base = owner === SIGNED_OUT_OWNER ? null : readStorage(BASE_STORAGE_KEY)
+  if (owner !== SIGNED_OUT_OWNER && !base) return false
+
   const snapshot = await buildUserMemorySnapshot(userId)
-  if (!snapshot) return
+  if (!snapshot) return false
 
   // The account changed while the snapshot was read: it belongs to the previous one.
-  if (generation !== ownerGeneration || getLocalDataOwner() !== owner) return
+  if (generation !== ownerGeneration || getLocalDataOwner() !== owner) return false
 
   const headers = { ...userMemoryHeaders(), [USER_MEMORY_OWNER_HEADER]: owner }
-  if (owner !== SIGNED_OUT_OWNER) {
-    const base = readStorage(BASE_STORAGE_KEY)
-    if (!base) return
-    headers[USER_MEMORY_BASE_HEADER] = base
-  }
+  if (base) headers[USER_MEMORY_BASE_HEADER] = base
 
   try {
     const response = await fetch('/api/user-memory', {
@@ -243,28 +265,34 @@ export const syncUserMemory = async (userId: number, owner: string): Promise<voi
       headers,
       body: JSON.stringify({ snapshot }),
     })
+    const payload = await response.json().catch(() => null)
 
     if (!response.ok) {
-      logger.warn('[user-memory] Sync failed:', await response.text())
-      return
+      logger.warn('[user-memory] Sync failed:', payload?.code ?? response.status)
+      const staleBase =
+        payload?.code === 'BACKUP_NOT_RESTORED' &&
+        generation === ownerGeneration &&
+        readStorage(BASE_STORAGE_KEY) === base
+      if (staleBase) writeStorage(BASE_STORAGE_KEY, null)
+      return staleBase
     }
 
-    const payload = await response.json().catch(() => null)
     if (typeof payload?.updatedAt === 'string' && generation === ownerGeneration) {
       writeStorage(BASE_STORAGE_KEY, payload.updatedAt)
     }
   } catch (error) {
     logger.error('[user-memory] Sync request failed:', error)
   }
+  return false
 }
 
 type StoredBackup = { snapshot: UserMemorySnapshot | null; updatedAt: string | null }
 
-const fetchBackup = async (): Promise<StoredBackup | null> => {
+const fetchBackup = async (owner?: string): Promise<StoredBackup | null> => {
   try {
     const response = await fetch('/api/user-memory', {
       method: 'GET',
-      headers: userMemoryHeaders(),
+      headers: owner ? { ...userMemoryHeaders(), [USER_MEMORY_OWNER_HEADER]: owner } : userMemoryHeaders(),
       cache: 'no-store',
     })
     if (!response.ok) return null
@@ -324,16 +352,35 @@ export const restoreUserMemory = async (): Promise<User | null> => {
   }
 }
 
+const sha256Hex = async (input: string): Promise<string> => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+const legacyProofs = async (): Promise<string[]> => {
+  try {
+    const users = await db.users.toArray()
+    const inputs = users.map((user) => legacyProofInput(user)).filter((input): input is string => Boolean(input))
+    return await Promise.all(inputs.slice(0, 10).map(sha256Hex))
+  } catch (error) {
+    logger.warn('[user-memory] Could not build the legacy backup proof:', error)
+    return []
+  }
+}
+
 // Sign-in claim (POST /api/user-memory): moves this browser's signed-out backup, or
 // once per browser its legacy device-id backup, into the account if it has none.
-const claimBackup = async (): Promise<{ claimed: string | null; updatedAt?: string } | null> => {
+// The legacy claim also proves that this browser holds the local user the legacy
+// backup was built from.
+const claimBackup = async (owner: string): Promise<{ claimed: string | null; updatedAt?: string } | null> => {
   const legacyDeviceId = readStorage(LEGACY_CLAIM_DONE_KEY) ? null : readStorage(DEVICE_ID_KEY)
+  const proofs = legacyDeviceId ? await legacyProofs() : []
 
   try {
     const response = await fetch('/api/user-memory', {
       method: 'POST',
-      headers: userMemoryHeaders(),
-      body: JSON.stringify(legacyDeviceId ? { legacyDeviceId } : {}),
+      headers: { ...userMemoryHeaders(), [USER_MEMORY_OWNER_HEADER]: owner },
+      body: JSON.stringify(legacyDeviceId && proofs.length > 0 ? { legacyDeviceId, legacyProofs: proofs } : {}),
     })
     if (!response.ok) return null
 
@@ -349,29 +396,22 @@ const claimBackup = async (): Promise<{ claimed: string | null; updatedAt?: stri
   }
 }
 
-/**
- * Binds the local data to the session's account before any upload. Returns true
- * once uploads for `sessionOwner` are safe; false leaves uploads off (network error).
- *   - Same owner: nothing to do, unless an account's backup base is unknown.
- *   - Signed out to an account (sign-in): claim this browser's backup into the
- *     account if it has none; otherwise the account backup replaces local data.
- *   - One account to another, or to signed out: local data is cleared first, then
- *     the new account's backup (if any) is restored.
- */
-export const bindLocalDataToAccount = async (sessionOwner: string): Promise<boolean> => {
-  if (typeof window === 'undefined') return false
-
+const bindOnce = async (sessionOwner: string, isCurrent: () => boolean): Promise<boolean> => {
   const localOwner = getLocalDataOwner()
   const signingIntoAccount = sessionOwner !== SIGNED_OUT_OWNER
-  if (localOwner === sessionOwner && (!signingIntoAccount || readStorage(BASE_STORAGE_KEY))) return true
+  const hasLocalUser = (await db.users.count()) > 0
+  if (!isCurrent()) return false
+
+  // Same owner: done, unless an account's base is unknown or its local data is gone.
+  if (localOwner === sessionOwner && (!signingIntoAccount || (readStorage(BASE_STORAGE_KEY) && hasLocalUser))) {
+    return true
+  }
 
   const localWasSignedOut = localOwner === null || localOwner === SIGNED_OUT_OWNER
-  unbindLocalData()
-
-  let cleared = false
   if (!localWasSignedOut && localOwner !== sessionOwner) {
-    await dbUtils.clearDatabase()
-    cleared = true
+    markLocalDataBinding()
+    await clearLocalData()
+    if (!isCurrent()) return false
   }
 
   if (!signingIntoAccount) {
@@ -380,21 +420,49 @@ export const bindLocalDataToAccount = async (sessionOwner: string): Promise<bool
   }
 
   if (localWasSignedOut) {
-    const claim = await claimBackup()
-    if (!claim) return false
-    if (claim.claimed && claim.updatedAt) {
+    const claim = await claimBackup(sessionOwner)
+    if (!claim || !isCurrent()) return false
+    // A claim keeps this browser's local data; with none left, the claimed backup is restored below.
+    if (claim.claimed && claim.updatedAt && hasLocalUser) {
       bindLocalData(sessionOwner, claim.updatedAt)
       return true
     }
   }
 
-  const backup = await fetchBackup()
-  if (!backup) return false
+  const backup = await fetchBackup(sessionOwner)
+  if (!backup || !isCurrent()) return false
 
   if (backup.snapshot?.user) {
-    if (!cleared) await dbUtils.clearDatabase()
+    markLocalDataBinding()
+    await dbUtils.clearDatabase()
+    if (!isCurrent()) return false
     await writeSnapshotToLocal(backup.snapshot)
+    if (!isCurrent()) return false
   }
   bindLocalData(sessionOwner, backup.updatedAt ?? NO_BACKUP_BASE)
   return true
+}
+
+let bindQueue: Promise<unknown> = Promise.resolve()
+let latestBindRequest = 0
+
+/**
+ * Binds the local data to the session's account before any upload. Returns true
+ * once uploads for `sessionOwner` are safe; false leaves uploads off (network
+ * error, or a newer bind superseded this one). Binds run one at a time, and a bind
+ * that is no longer the latest stops before its next local write.
+ *   - Same owner: nothing to do, unless an account's base is unknown or its local data is gone.
+ *   - Signed out to an account (sign-in): claim this browser's backup into the
+ *     account if it has none; otherwise the account backup replaces local data.
+ *   - One account to another, or to signed out: local data is cleared first, then
+ *     the new account's backup (if any) is restored.
+ */
+export const bindLocalDataToAccount = (sessionOwner: string): Promise<boolean> => {
+  if (typeof window === 'undefined') return Promise.resolve(false)
+
+  const request = ++latestBindRequest
+  const isCurrent = () => request === latestBindRequest
+  const run = bindQueue.then(() => (isCurrent() ? bindOnce(sessionOwner, isCurrent) : false))
+  bindQueue = run.catch(() => undefined)
+  return run
 }

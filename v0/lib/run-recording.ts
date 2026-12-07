@@ -929,7 +929,9 @@ export async function recordRunWithSideEffects(
   }
 }
 
-export async function syncUserRunData(userId: number): Promise<{
+// `isCurrent` turns false when the local data changes owner (account switch); the
+// sync then stops before its next write, so it never edits the next account's data.
+export async function syncUserRunData(userId: number, isCurrent: () => boolean = () => true): Promise<{
   linkedRuns: number
   updatedGoals: number
   updatedWorkouts: number
@@ -950,6 +952,7 @@ export async function syncUserRunData(userId: number): Promise<{
 
   let updatedWorkouts = 0
   for (const workoutId of usedWorkoutIds) {
+    if (!isCurrent()) return { linkedRuns: 0, updatedGoals: 0, updatedWorkouts }
     await dbUtils.markWorkoutCompleted(workoutId)
     updatedWorkouts += 1
   }
@@ -971,6 +974,7 @@ export async function syncUserRunData(userId: number): Promise<{
     })
 
     if (!candidate?.id) continue
+    if (!isCurrent()) return { linkedRuns, updatedGoals: 0, updatedWorkouts }
 
     await dbUtils.updateRun(run.id, { workoutId: candidate.id })
     await dbUtils.markWorkoutCompleted(candidate.id)
@@ -987,6 +991,7 @@ export async function syncUserRunData(userId: number): Promise<{
       .at(0) ?? new Date()
 
   let updatedGoals = 0
+  if (!isCurrent()) return { linkedRuns, updatedGoals, updatedWorkouts }
   try {
     updatedGoals = await updateGoalsFromRuns({
       userId,

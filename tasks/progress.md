@@ -1,3 +1,12 @@
+# 2026-12-07: #211 review fixes (bind race, stale base, restore gaps, legacy claim proof)
+
+Current Phase: API hardening; review round 1 on #211 (cursor/user-memory-account-backup).
+Active Story: Binds run one at a time and a superseded bind stops before its next local write; the owner is marked "binding" only while local data is cleared or replaced, so an interrupted bind is cleared next time. Same-account shortcut needs a base and a local user; a claim with no local data restores the claimed backup; clearing local data replaces the signed-out key. Upload base read before the snapshot; a 409 BACKUP_NOT_RESTORED clears the base and DataContext binds again (restores the newer backup; local edits since the last upload are lost). Failed bind retried on "online" and every 30s. GET and POST check the owner header. Startup run sync stops once the local data changes owner. Legacy claim also needs SHA-256 of the local user id and createdAt matching the legacy snapshot; device id no longer logged in migrate-device-data.
+Next Recommended Story: Founder decision on sign-out for tables the backup does not cover (options on the #211 thread); founder yes to merge.
+Blockers: Founder decisions. No migration.
+Last Validation: vitest full suite (10 shards) 1,653 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
 # 2026-12-07: User-memory backups bound to the signed-in account (split from #206)
 
 Current Phase: API hardening; backup ownership moved out of #206 (founder Q1). Branch cursor/user-memory-account-backup from main.
