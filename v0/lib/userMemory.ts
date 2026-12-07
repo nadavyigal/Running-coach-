@@ -402,8 +402,8 @@ const bindOnce = async (sessionOwner: string, isCurrent: () => boolean): Promise
   const hasLocalUser = (await db.users.count()) > 0
   if (!isCurrent()) return false
 
-  // Same owner: done, unless an account's base is unknown or its local data is gone.
-  if (localOwner === sessionOwner && (!signingIntoAccount || (readStorage(BASE_STORAGE_KEY) && hasLocalUser))) {
+  // Same owner: done, unless its local data is gone or an account's base is unknown.
+  if (localOwner === sessionOwner && hasLocalUser && (!signingIntoAccount || readStorage(BASE_STORAGE_KEY))) {
     return true
   }
 
@@ -415,6 +415,19 @@ const bindOnce = async (sessionOwner: string, isCurrent: () => boolean): Promise
   }
 
   if (!signingIntoAccount) {
+    // A signed-out browser whose local data is gone gets its signed-out backup back.
+    // Offline, it stays signed out without one rather than blocking.
+    if (localWasSignedOut && !hasLocalUser) {
+      const backup = await fetchBackup(SIGNED_OUT_OWNER)
+      if (!isCurrent()) return false
+      if (backup?.snapshot?.user) {
+        markLocalDataBinding()
+        await dbUtils.clearDatabase()
+        if (!isCurrent()) return false
+        await writeSnapshotToLocal(backup.snapshot)
+        if (!isCurrent()) return false
+      }
+    }
     bindLocalData(SIGNED_OUT_OWNER, null)
     return true
   }
@@ -451,7 +464,8 @@ let latestBindRequest = 0
  * once uploads for `sessionOwner` are safe; false leaves uploads off (network
  * error, or a newer bind superseded this one). Binds run one at a time, and a bind
  * that is no longer the latest stops before its next local write.
- *   - Same owner: nothing to do, unless an account's base is unknown or its local data is gone.
+ *   - Same owner: nothing to do, unless its local data is gone (restored from its
+ *     backup) or an account's base is unknown.
  *   - Signed out to an account (sign-in): claim this browser's backup into the
  *     account if it has none; otherwise the account backup replaces local data.
  *   - One account to another, or to signed out: local data is cleared first, then

@@ -321,6 +321,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
         setUser(currentUser)
         if (!currentUser) {
+          // The load effect skips a null user, so the previous account's data is dropped here.
+          setPlan(null)
+          setPrimaryGoal(null)
+          setActiveGoals([])
+          setWeeklyRuns([])
+          setRecentRuns([])
+          setAllRuns([])
+          setWeeklyWorkouts([])
           setIsLoading(false)
           setIsInitialized(true)
         }

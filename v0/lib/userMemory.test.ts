@@ -365,4 +365,30 @@ describe('local data bound to the signed-in account', () => {
     expect(await bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
     expect(getLocalDataOwner()).toBe(ACCOUNT_A)
   })
+
+  it('a signed-out browser with an empty local database restores its signed-out backup', async () => {
+    window.localStorage.setItem('runsmart_memory_owner', 'signed-out')
+    localUserCount.current = 0
+    const calls = stubServer({ GET: { snapshot: { version: 1, user: { id: 4, name: 'signed-out runner' } }, updatedAt: 't' } })
+
+    expect(await bindLocalDataToAccount('signed-out')).toBe(true)
+
+    expect(calls.map((call) => call.method)).toEqual(['GET'])
+    expect(calls[0].headers['x-runsmart-memory-owner']).toBe('signed-out')
+    expect(calls[0].headers['x-runsmart-memory-key']).toBe(getUserMemoryKey())
+    expect(usersPut).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }))
+    expect(getLocalDataOwner()).toBe('signed-out')
+  })
+
+  it('signing out of an account does not restore a signed-out backup into the cleared data', async () => {
+    window.localStorage.setItem('runsmart_memory_owner', ACCOUNT_A)
+    window.localStorage.setItem('runsmart_memory_base', 't-a')
+    localUserCount.current = 0
+    const calls = stubServer({ GET: { snapshot: { version: 1, user: { id: 4 } }, updatedAt: 't' } })
+
+    await bindLocalDataToAccount('signed-out')
+
+    expect(calls).toHaveLength(0)
+    expect(usersPut).not.toHaveBeenCalled()
+  })
 })
