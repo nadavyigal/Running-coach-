@@ -16,6 +16,24 @@ Blockers: Founder must type "yes". Open, not fixed: disconnect refuses a legacy 
 Last Validation: vitest garmin-route-guard, /garmin/connect and app/api/devices/garmin: 105 of 105 passed; tsc --noEmit clean.
 Last Updated: 2026-12-06
 
+# 2026-12-02: User-memory backup bound to an authorized owner (#191)
+
+Current Phase: API hardening on RunSmart web; #191 draft now stacked on #190 (rebased on main) with the P1 owner fix.
+Active Story: Backup row key from Supabase session, or SHA-256 of a 256-bit signed-out key sent in a header; device id ignored.
+Next Recommended Story: Merge #190 then #191; two reviews at #191 head; then the running-coach Supabase key fix.
+Blockers: Old device-id backups unreachable by design; founder decides cleanup. Needs founder yes to merge.
+Last Validation: full web vitest 197 files/1585 tests pass; type-check 0; eslint 0 errors.
+Last Updated: 2026-12-02
+
+# 2026-12-06: #194 workout sync spec, main merged in (docs only)
+
+Current Phase: Analytics program Stage 1; #194 conflicts with main resolved on cursor/workout-sync-spec-194.
+Active Story: Merged origin/main into the #194 spec branch; only tasks/progress.md conflicted (log order kept by date).
+Next Recommended Story: Founder yes to merge the spec; spec text not changed in this merge.
+Blockers: Founder decision. Docs only, no code or migrations.
+Last Validation: git diff against main limited to specs/runsmart-workout-sync.md, tasks/runsmart-master-plan-2026-11-29.md, tasks/progress.md.
+Last Updated: 2026-12-06
+
 # 2026-12-06: Stage 1 Garmin fixes merging (3c #195, 3b #196 merged; 3a-web #197 next)
 
 Current Phase: Analytics program Stage 1; 3c and 3b merged to main on 2026-12-06, 3a-web merging now.
@@ -79,14 +97,24 @@ Blockers: None. No migration. Real fitness/fatigue model waits for Stage 3 decis
 Last Validation: pmc route + chart vitest 3 pass after in-session review fix; type-check pass; eslint clean.
 Last Updated: 2026-11-29
 
-# 2026-12-02: User-memory backup bound to an authorized owner (#191)
+# 2026-11-29: Stage 0 audit; #194 spec fixed; master plan written
 
-Current Phase: API hardening on RunSmart web; #191 draft now stacked on #190 (rebased on main) with the P1 owner fix.
-Active Story: Backup row key from Supabase session, or SHA-256 of a 256-bit signed-out key sent in a header; device id ignored.
-Next Recommended Story: Merge #190 then #191; two reviews at #191 head; then the running-coach Supabase key fix.
-Blockers: Old device-id backups unreachable by design; founder decides cleanup. Needs founder yes to merge.
-Last Validation: full web vitest 197 files/1585 tests pass; type-check 0; eslint 0 errors.
-Last Updated: 2026-12-02
+Current Phase: RunSmart analytics program Stage 0 (docs only); waiting for "go stage 1".
+Active Story: #194 Section 1 rewritten with real Garmin 3c/3b/3a; Codex P2s fixed; tasks/runsmart-master-plan-2026-11-29.md added.
+Next Recommended Story: Stage 1 PR 1: Garmin 3c (no Starter backfill/pull), after decision D1 on draft #148.
+Blockers: Decisions D1-D4, D9; Garmin prod prerequisites #191, key swap, #190, #174/#243, #148 are Nadav's.
+Last Validation: Docs only; every claim checked at web 146cb463 and iOS af21bea; git diff limited to specs/ and tasks/.
+Last Updated: 2026-11-29
+
+# 2026-11-29: Workout sync spec (Garmin, HealthKit background, incoming layer)
+
+Current Phase: Workout sync planning; spec only, no code or migrations.
+Active Story: specs/runsmart-workout-sync.md written; Phase 1 = Garmin fixes + HealthKit background ingestion.
+Next Recommended Story: Founder confirms what "Garmin 3a/3b/3c" mean, then Phase 1b HealthKit background in iOS.
+Blockers: 3a/3b/3c labels not found in any repo; spec maps them to #191, #190/#174, #148 as a guess.
+Last Validation: Docs only; claims checked against iOS origin/main af21bea and web origin/main 146cb463.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 
 Current Phase: Coach Experience v2 R3; M6a mirror PR open as draft, migration not applied.
