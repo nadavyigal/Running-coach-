@@ -5,6 +5,19 @@ const resolveGarminOAuthClientIdMock = vi.hoisted(() =>
   vi.fn(() => ({ clientId: 'garmin-client-id', mode: 'commercial' }))
 )
 
+
+const PROFILE_ID = '3f2b8c1e-9d4a-4e7b-8a6c-1b2d3e4f5a6b'
+
+// Signed in as auth-user-1, whose Garmin key is 42. Body ids are ignored.
+vi.mock('@/lib/api-auth', () => ({
+  requireApiUser: async () => ({ user: { id: 'auth-user-1' } }),
+}))
+
+vi.mock('@/lib/server/garmin-oauth-store', () => ({
+  getGarminAccountForAuthUser: async (authUserId: string) =>
+    authUserId === 'auth-user-1' ? { userId: 42, profileId: PROFILE_ID, hasConnection: false } : null,
+}))
+
 vi.mock('@/lib/security.middleware', () => ({
   withApiSecurity: (handler: any) => handler,
 }))
@@ -74,16 +87,16 @@ describe('/api/devices/garmin/connect', () => {
     expect(authUrl.searchParams.get('scope')).toBeNull()
   })
 
-  it('prefers a request redirect URI and carries auth/profile IDs in signed state', async () => {
+  it('prefers a request redirect URI and carries the session account in signed state', async () => {
     const { POST } = await loadRoute()
 
     const req = new Request('http://localhost/api/devices/garmin/connect', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        userId: 42,
-        authUserId: ' auth-user-1 ',
-        profileId: ' profile-1 ',
+        userId: 7,
+        authUserId: 'auth-someone-else',
+        profileId: 'profile-7',
         redirectUri: 'https://preview.runsmart-ai.com/garmin/callback',
       }),
     })
@@ -99,7 +112,7 @@ describe('/api/devices/garmin/connect', () => {
       'https://preview.runsmart-ai.com/garmin/callback',
       'pkce-verifier',
       'auth-user-1',
-      'profile-1',
+      PROFILE_ID,
       'w'
     )
   })
@@ -129,7 +142,7 @@ describe('/api/devices/garmin/connect', () => {
       'https://runsmart-ai.com/garmin/callback',
       'pkce-verifier',
       'auth-user-1',
-      'profile-1',
+      PROFILE_ID,
       'n'
     )
   })
@@ -193,7 +206,7 @@ describe('/api/devices/garmin/connect', () => {
       'https://runsmart-ai.com/garmin/callback',
       'pkce-verifier',
       'auth-user-1',
-      'profile-1',
+      PROFILE_ID,
       'c'
     )
   })
@@ -217,6 +230,29 @@ describe('/api/devices/garmin/connect', () => {
     expect(res.status).toBe(503)
     expect(body.success).toBe(false)
     expect(body.error).toBe('Service configuration error')
+  })
+
+  it('with GARMIN_CONNECT_ENABLED=true, keys the OAuth state by the session account, not the local user id', async () => {
+    process.env.GARMIN_CONNECT_ENABLED = 'true'
+    const { POST } = await loadRoute()
+
+    const req = new Request('http://localhost/api/devices/garmin/connect', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: 3 }),
+    })
+
+    const res = await POST(req as any)
+
+    expect(res.status).toBe(200)
+    expect(generateSignedStateMock).toHaveBeenLastCalledWith(
+      42,
+      'https://runsmart-ai.com/garmin/callback',
+      'pkce-verifier',
+      'auth-user-1',
+      PROFILE_ID,
+      'w'
+    )
   })
 
   it('blocks new OAuth connections when Garmin connect is disabled', async () => {
