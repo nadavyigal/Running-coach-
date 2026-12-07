@@ -51,6 +51,7 @@ describe('/api/devices/garmin/disconnect', () => {
       userId: 987654321,
       profileId: '3f2b8c1e-9d4a-4e7b-8a6c-1b2d3e4f5a6b',
       hasConnection: true,
+      activeConnectionUserIds: [987654321],
     })
   })
 
@@ -81,7 +82,7 @@ describe('/api/devices/garmin/disconnect', () => {
 
   it.each([
     ['has no profile', null],
-    ['has no Garmin connection', { userId: 5, profileId: 'p', hasConnection: false }],
+    ['has no Garmin connection', { userId: 5, profileId: 'p', hasConnection: false, activeConnectionUserIds: [] }],
   ])('returns 404 when the account %s', async (_label, account) => {
     getGarminAccountForAuthUserMock.mockResolvedValue(account)
 
@@ -89,6 +90,54 @@ describe('/api/devices/garmin/disconnect', () => {
 
     expect(res.status).toBe(404)
     expect(res.body.success).toBe(false)
+    expect(revokeGarminConnectionMock).not.toHaveBeenCalled()
+  })
+
+  it('revokes every active connection of the account, not only the newest', async () => {
+    getGarminAccountForAuthUserMock.mockResolvedValue({
+      userId: 987654321,
+      profileId: 'p',
+      hasConnection: true,
+      activeConnectionUserIds: [987654321, 3],
+    })
+
+    const res = await disconnect({ userId: 3 })
+
+    expect(res.status).toBe(200)
+    expect(revokeGarminConnectionMock).toHaveBeenCalledTimes(2)
+    expect(revokeGarminConnectionMock).toHaveBeenCalledWith(987654321)
+    expect(revokeGarminConnectionMock).toHaveBeenCalledWith(3)
+  })
+
+  it('does not report success when revoking one of the connections fails', async () => {
+    getGarminAccountForAuthUserMock.mockResolvedValue({
+      userId: 987654321,
+      profileId: 'p',
+      hasConnection: true,
+      activeConnectionUserIds: [987654321, 3],
+    })
+    revokeGarminConnectionMock
+      .mockResolvedValueOnce({ revokedUpstream: true, hadStoredTokens: true })
+      .mockRejectedValueOnce(new Error('database unavailable'))
+
+    const res = await disconnect({ userId: 3 })
+
+    expect(res.status).toBe(500)
+    expect(res.body.success).toBe(false)
+  })
+
+  it('succeeds without revoking when every connection of the account is already revoked', async () => {
+    getGarminAccountForAuthUserMock.mockResolvedValue({
+      userId: 987654321,
+      profileId: 'p',
+      hasConnection: true,
+      activeConnectionUserIds: [],
+    })
+
+    const res = await disconnect({ userId: 3 })
+
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ success: true, revokedUpstream: false, hadStoredTokens: false })
     expect(revokeGarminConnectionMock).not.toHaveBeenCalled()
   })
 

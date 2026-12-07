@@ -31,11 +31,17 @@ async function handleDisconnect(req: ApiRequest) {
       )
     }
 
-    const result = await revokeGarminConnection(account.userId)
+    // An account can have several rows (one per local id it connected from before
+    // the key came from the session). A failed revoke throws, so success is never
+    // reported while one of them is still active.
+    const results = []
+    for (const userId of account.activeConnectionUserIds) {
+      results.push(await revokeGarminConnection(userId))
+    }
     return NextResponse.json({
       success: true,
-      revokedUpstream: result.revokedUpstream,
-      hadStoredTokens: result.hadStoredTokens,
+      revokedUpstream: results.length > 0 && results.every((result) => result.revokedUpstream),
+      hadStoredTokens: results.some((result) => result.hadStoredTokens),
     })
   } catch (error) {
     logger.error('Garmin disconnect error:', error)

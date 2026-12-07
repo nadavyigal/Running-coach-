@@ -327,6 +327,8 @@ export interface GarminAccount {
   userId: number
   profileId: string
   hasConnection: boolean
+  /** Keys of every connection for the account that is not revoked or disconnected. */
+  activeConnectionUserIds: number[]
 }
 
 // `profiles.id` is a UUID and `garmin_connections.user_id` is a bigint, so a
@@ -338,7 +340,7 @@ function garminUserIdFromProfileId(profileId: string): number {
 /**
  * The Garmin key and profile of a signed-in account, or null when it has no profile.
  * A connection linked to the account (or, for older rows without auth_user_id, to
- * its profile) keeps its existing key.
+ * its profile) keeps its existing key; with several rows, the newest one's.
  */
 export async function getGarminAccountForAuthUser(authUserId: string): Promise<GarminAccount | null> {
   const supabase = createAdminClient()
@@ -357,19 +359,21 @@ export async function getGarminAccountForAuthUser(authUserId: string): Promise<G
 
   const { data: rows, error } = await supabase
     .from('garmin_connections')
-    .select('user_id')
+    .select('user_id, status')
     .or(`auth_user_id.eq.${authUserId},and(auth_user_id.is.null,profile_id.eq.${profileId})`)
     .order('connected_at', { ascending: false })
-    .limit(1)
 
   if (error) {
     throw new Error(`Failed to read garmin_connections: ${error.message}`)
   }
 
-  const existing = (rows as Array<{ user_id: number }> | null)?.[0]
-  return existing
-    ? { userId: existing.user_id, profileId, hasConnection: true }
-    : { userId: garminUserIdFromProfileId(profileId), profileId, hasConnection: false }
+  const connections = (rows as Array<{ user_id: number; status: GarminConnectionStatus }> | null) ?? []
+  const activeConnectionUserIds = connections
+    .filter((row) => row.status !== 'revoked' && row.status !== 'disconnected')
+    .map((row) => row.user_id)
+  return connections.length > 0
+    ? { userId: connections[0].user_id, profileId, hasConnection: true, activeConnectionUserIds }
+    : { userId: garminUserIdFromProfileId(profileId), profileId, hasConnection: false, activeConnectionUserIds }
 }
 
 /** The account a connection is linked to, for ownership checks. Does not touch tokens. */

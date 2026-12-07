@@ -18,7 +18,8 @@ const wearableDevicesMock = vi.hoisted(() => ({
 
 vi.mock('@/lib/db', () => ({ db: { wearableDevices: wearableDevicesMock } }))
 
-vi.mock('@/lib/dbUtils', () => ({ getCurrentUser: vi.fn(async () => ({ id: 3 })) }))
+const getCurrentUserMock = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/dbUtils', () => ({ getCurrentUser: getCurrentUserMock }))
 
 vi.mock('@/lib/analytics', () => ({ trackAnalyticsEvent: vi.fn(async () => undefined) }))
 vi.mock('@/lib/garminFirstAhaStorage', () => ({ hasSeenGarminFirstAha: () => true }))
@@ -35,6 +36,7 @@ describe('/garmin/callback page', () => {
 
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
+    getCurrentUserMock.mockResolvedValue({ id: 3 })
   })
 
   afterEach(() => {
@@ -82,5 +84,16 @@ describe('/garmin/callback page', () => {
     await waitFor(() => expect(wearableDevicesMock.add).toHaveBeenCalled())
     expect(wearableDevicesMock.where).toHaveBeenCalledWith({ userId: 3, type: 'garmin' })
     expect(wearableDevicesMock.add).toHaveBeenCalledWith(expect.objectContaining({ userId: 3, deviceId: 'garmin-x' }))
+  })
+
+  it('does not exchange the code or report success when the local user cannot be resolved', async () => {
+    searchParamsRef.current = new URLSearchParams({ code: 'garmin-code', state: 'v2.w.iv.ct.tag' })
+    getCurrentUserMock.mockResolvedValue(null)
+
+    render(<GarminCallbackPage />)
+
+    expect(await screen.findByText(/Could not load your RunSmart profile on this device/)).toBeTruthy()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.queryByText('Connection completed successfully.')).toBeNull()
   })
 })

@@ -78,6 +78,14 @@ function GarminCallbackContent() {
       }
 
       try {
+        // `data.userId` below is the server's Garmin key for the account. This browser
+        // keys devices and first-aha by its local user, which is a different id. Resolve
+        // it before the code is spent so a failure here never ends in a false success.
+        const localUserId = (await getCurrentUser())?.id
+        if (localUserId == null) {
+          throw new Error("Could not load your RunSmart profile on this device. Reload and reconnect Garmin.")
+        }
+
         const response = await fetch("/api/devices/garmin/callback", {
           method: "POST",
           headers: {
@@ -92,11 +100,7 @@ function GarminCallbackContent() {
           throw new Error(data?.error || "Garmin callback failed")
         }
 
-        // `data.userId` is the server's Garmin key for the account. This browser
-        // keys devices and first-aha by its local user, which is a different id.
-        const localUserId = (await getCurrentUser())?.id ?? null
-
-        if (data.device && localUserId != null) {
+        if (data.device) {
           const userId = localUserId
           const device = data.device as Record<string, unknown>
           const now = new Date()
@@ -138,7 +142,7 @@ function GarminCallbackContent() {
 
         setTimeout(() => {
           const destination =
-            localUserId != null && hasSeenGarminFirstAha(localUserId)
+            hasSeenGarminFirstAha(localUserId)
               ? "/?screen=profile"
               : "/garmin/first-aha"
           router.replace(destination)
