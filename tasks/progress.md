@@ -1,3 +1,12 @@
+# 2026-12-07: #206 is Garmin only; user-memory backup change moved to its own PR
+
+Current Phase: API auth gaps (#206). Founder 2026-12-07 (Q1): split the user-memory backup work out of #206.
+Active Story: Revert commit restores main's user-memory files (app/api/user-memory/route.ts, lib/userMemory.ts) and removes route.test.ts, userMemory.test.ts and userMemoryKey.ts, undoing c4d8e190 and the user-memory part of c9af1975. History not rewritten. Backup ownership continues on cursor/user-memory-account-backup (new PR). getGarminConnectionOwner kept (Q3).
+Next Recommended Story: Reviews on #206 (Garmin only) and on the new backup PR; founder yes to merge.
+Blockers: Founder yes. challenges/[id]/progress still reads Garmin activities by a client userId (reported, not fixed).
+Last Validation: vitest full suite (10 shards) 1,668 passed, 0 failed, 4 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #206 follow-up: First Aha and PMC read the session account's Garmin data
 
 Current Phase: API auth gaps (#206). Codex P2: /api/garmin/first-aha looked up the connection by the browser's local user id.
