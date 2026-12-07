@@ -1,3 +1,11 @@
+# 2026-12-07: Garmin pause record refreshed for PR #207
+
+Current Phase: Record the existing production pause in source control.
+Active Story: Merged main into PR #207; kept earlier log entries. Live read-only verification found the migration history version and no garmin-worker-drain job.
+Next Recommended Story: Merge the record when GitHub checks pass and all review threads are resolved.
+Last Validation: SQL file unchanged. No runtime changes or migration execution.
+Last Updated: 2026-12-07
+
 # 2026-12-06: #174 superseded by cursor/garmin-worker-174 (main merged, ledger row added)
 
 Current Phase: Garmin worker record file; main merged in, progress log conflict resolved with main's entries first.
@@ -5,6 +13,105 @@ Active Story: Web mirror of iOS #243 (now iOS #291). Adds the same migration-led
 Next Recommended Story: Founder yes to merge; `supabase migration repair --status applied 20261122180000` stays Nadav's call.
 Blockers: Do not apply; production already unscheduled the job by hand on 2026-12-01.
 Last Validation: docs and SQL only; ledger row byte-identical to iOS #291.
+Last Updated: 2026-12-06
+
+# 2026-12-02: Pause garmin-worker-drain migration as a record (#174, mirror of iOS #243)
+
+Current Phase: Garmin worker paused in production by hand on 2026-12-01 ~16:15 Israel time; #174 keeps the file as a record.
+Active Story: #174 rebased on main; migration guards pg_cron with to_regclass; byte-identical with iOS #243.
+Next Recommended Story: #191 user-memory auth fix, then the Vercel running-coach Supabase key fix.
+Blockers: Do not apply; prod already unscheduled. Timestamp 20261122180000 is older than applied 20261126140919.
+Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op; old file failed without pg_cron.
+Last Updated: 2026-12-02
+
+# 2026-12-07: Challenge progress reads only the signed-in account (security fix)
+
+Current Phase: Security fix; branch cursor/challenge-progress-auth from main.
+Active Story: /api/challenges/[id]/progress used a client userId with the admin client and an optional sign-in check, so anyone could read another runner's enrollment and Garmin activity dates. Now: 401 when signed out; enrollment, Garmin activities and enrollment update bound to the session auth_user_id; client userId ignored; user_streaks row only read or written when owned by the session account. Challenges page no longer sends userId to this route. No migration (auth_user_id already on both tables).
+Next Recommended Story: Founder yes and merge. Follow-up: /api/challenges GET and POST still trust a client userId.
+Blockers: Founder decision. Enrollments or Garmin rows with null auth_user_id no longer show for anyone.
+Last Validation: challengesProgress 6/6 (the 5 ownership tests fail on the old route); full Vitest 10 shards 1600 passed, 5 skipped before the ordering test; tsc and lint exit 0; CI green on 049cffb.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #206 is Garmin only; user-memory backup change moved to its own PR
+
+Current Phase: API auth gaps (#206). Founder 2026-12-07 (Q1): split the user-memory backup work out of #206.
+Active Story: Revert commit restores main's user-memory files (app/api/user-memory/route.ts, lib/userMemory.ts) and removes route.test.ts, userMemory.test.ts and userMemoryKey.ts, undoing c4d8e190 and the user-memory part of c9af1975. History not rewritten. Backup ownership continues on cursor/user-memory-account-backup (new PR). getGarminConnectionOwner kept (Q3).
+Next Recommended Story: Reviews on #206 (Garmin only) and on the new backup PR; founder yes to merge.
+Blockers: Founder yes. challenges/[id]/progress still reads Garmin activities by a client userId (reported, not fixed).
+Last Validation: vitest full suite (10 shards) 1,668 passed, 0 failed, 4 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #206 follow-up: First Aha and PMC read the session account's Garmin data
+
+Current Phase: API auth gaps (#206). Codex P2: /api/garmin/first-aha looked up the connection by the browser's local user id.
+Active Story: first-aha now takes the connection from getGarminAccountForAuthUser (session), ignores x-user-id and ?userId, and no longer returns 403 on an id collision. garmin/pmc (same pattern) now filters garmin_activities by the session's auth_user_id only. Reported, not fixed: challenges/[id]/progress reads garmin_activities and challenge_enrollments by a client userId with the admin client and optional auth; the Garmin data routes behind blockGarminRoute() still parse a client userId and must move to the session account before they reopen.
+Next Recommended Story: Founder decision on the user-memory backup findings (c, d), on removing getGarminConnectionOwner, and on the challenges progress route.
+Blockers: User-memory findings still block #206 merge.
+Last Validation: vitest full suite (10 shards) 1,683 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #206 follow-up: disconnect revokes every active row; callback resolves the local user first
+
+Current Phase: API auth gaps (#206). Two new CodeRabbit findings on the Garmin fix.
+Active Story: Disconnect revokes every non-revoked, non-disconnected garmin_connections row of the signed-in account (auth_user_id, or profile_id on older rows); a failed revoke returns 500. The callback page resolves the local Dexie user before the code exchange and shows an error instead of success when it cannot.
+Next Recommended Story: Founder decision on the user-memory backup findings (c, d) and on removing getGarminConnectionOwner.
+Blockers: User-memory findings still block #206 merge.
+Last Validation: vitest full suite (10 shards) 1,681 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #206 review fixes: Garmin account key, local device mapping, backfill tier note
+
+Current Phase: API auth gaps (#206). Review round on 8 open threads (Codex 1, CodeRabbit 7).
+Active Story: Fixed: getProfileIdForAuthUser read the profile UUID with Number(), so it always returned null. Replaced by getGarminAccountForAuthUser: the account's existing connection key (by auth_user_id, or profile_id on older rows), else a stable 52-bit key from the profile UUID; no migration. Connect puts the real profile UUID in the OAuth state. Disconnect revokes the session account's connection and ignores the local userId. The callback page stores the device and first-aha check under the local Dexie user. ai/garmin-insights uses the same lookup.
+Next Recommended Story: Founder decision on the user-memory backup findings (account leak on A signs out, B signs in; fresh browser overwriting the account backup; signed-out and legacy backups unreachable after sign-in). Plan proposed: own PR, not in #206.
+Blockers: The user-memory findings block #206 merge until fixed here or the user-memory change is moved out of #206. Backfill needs GARMIN_ACCESS_TIER=enterprise.
+Last Validation: vitest full suite (10 shards) 1,676 passed, 0 failed, 5 skipped (today-screen timed out once under load, passed on rerun); tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #206 Garmin connect follows the flag; insights and disconnect fixes
+
+Current Phase: API auth gaps (#206, includes #205). Founder 2026-12-06: GARMIN_CONNECT_ENABLED goes on at the device test pass, so the connect flow must work with it on.
+Active Story: Connect flow (/garmin/connect relay, POST /api/devices/garmin/connect, POST /api/devices/garmin/callback) now follows GARMIN_CONNECT_ENABLED via blockGarminConnectFlow(); every Garmin data route stays switched off. POST connect now needs a signed-in user and takes the account from the session (body userId, authUserId, profileId ignored). ai/garmin-insights GET needs a signed-in user; GET and POST read the session's profile, not the userId sent. Disconnect accepts an older connection with no auth_user_id when the runner's own profile id matches.
+Next Recommended Story: Founder yes to merge, then the Supabase service key swap; then close #205, #190, #191.
+Blockers: Founder must type "yes". Known gap kept: signed-out user-memory backups saved under the old raw deviceId are unreachable. Garmin backfill after connect is queued only when GARMIN_ACCESS_TIER=enterprise; with it unset (Starter, the default) enqueueGarminBackfillJob() returns null and no history is imported, even after garmin-worker-drain resumes. When it is set, the job waits for garmin-worker-drain, whose pg_cron job is paused in production, so connect can succeed with no activities arriving until the worker runs again.
+Last Validation: vitest full suite 1,674 passed, 0 failed, 5 skipped; tsc --noEmit clean; eslint on changed files 0 errors.
+Last Updated: 2026-12-07
+
+# 2026-12-06: #191 review fix (cursor/api-auth-gaps-191)
+
+Current Phase: API auth gaps; Garmin client routes switched off. Founder 2026-12-06: keep #191's blanket block, Garmin is out of this test round.
+Active Story: Review (code-reviewer) found the native relay /garmin/connect still open, so a runner could finish Garmin's consent screen and then hit a 503 at /api/devices/garmin/callback. The relay now calls blockGarminRoute() too; guard test covers it.
+Next Recommended Story: Founder yes to merge, then the Supabase service key swap (Nadav).
+Blockers: Founder must type "yes". Open, not fixed: disconnect refuses a legacy connection row with no auth_user_id (fails closed); signed-out user-memory backups keyed by the old raw deviceId become unreachable; garmin-insights GET has no requireApiUser (blocked today, must get one before reopening).
+Last Validation: vitest garmin-route-guard, /garmin/connect and app/api/devices/garmin: 105 of 105 passed; tsc --noEmit clean.
+Last Updated: 2026-12-06
+
+# 2026-12-02: User-memory backup bound to an authorized owner (#191)
+
+Current Phase: API hardening on RunSmart web; #191 draft now stacked on #190 (rebased on main) with the P1 owner fix.
+Active Story: Backup row key from Supabase session, or SHA-256 of a 256-bit signed-out key sent in a header; device id ignored.
+Next Recommended Story: Merge #190 then #191; two reviews at #191 head; then the running-coach Supabase key fix.
+Blockers: Old device-id backups unreachable by design; founder decides cleanup. Needs founder yes to merge.
+Last Validation: full web vitest 197 files/1585 tests pass; type-check 0; eslint 0 errors.
+Last Updated: 2026-12-02
+
+# 2026-12-07: Clear new npm audit failures (dompurify bump, tar and glob allowlist)
+
+Current Phase: CI repair; branch cursor/audit-tar-dompurify from main.
+Active Story: quality-gates and security-scan fail on main from 6 new advisories. dompurify (ships via isomorphic-dompurify): override raised to >=3.5.0, lockfile 3.4.17 to 3.5.1. tar: 3 new ids allowlisted with the existing node-tar reason (founder kept the allowlist over tar 8 when closing #203). glob GHSA-c6wh: allowlisted, dev-only under eslint's rimraf 3 on glob 7.
+Next Recommended Story: Founder OK on the dependency change and merge. Then merge main into #206 and confirm Run tests and Build pass.
+Blockers: Founder OK. No install was run; lockfile changed with --package-lock-only.
+Last Validation: npm audit --package-lock-only: 8 advisories left (7 moderate, 1 high), all on the .audit-ci.jsonc allowlist.
+Last Updated: 2026-12-07
+
+# 2026-12-06: #194 workout sync spec, main merged in (docs only)
+
+Current Phase: Analytics program Stage 1; #194 conflicts with main resolved on cursor/workout-sync-spec-194.
+Active Story: Merged origin/main into the #194 spec branch; only tasks/progress.md conflicted (log order kept by date).
+Next Recommended Story: Founder yes to merge the spec; spec text not changed in this merge.
+Blockers: Founder decision. Docs only, no code or migrations.
+Last Validation: git diff against main limited to specs/runsmart-workout-sync.md, tasks/runsmart-master-plan-2026-11-29.md, tasks/progress.md.
 Last Updated: 2026-12-06
 
 # 2026-12-06: Stage 1 Garmin fixes merging (3c #195, 3b #196 merged; 3a-web #197 next)
@@ -70,14 +177,23 @@ Blockers: None. No migration. Real fitness/fatigue model waits for Stage 3 decis
 Last Validation: pmc route + chart vitest 3 pass after in-session review fix; type-check pass; eslint clean.
 Last Updated: 2026-11-29
 
-# 2026-12-02: Pause garmin-worker-drain migration as a record (#174, mirror of iOS #243)
+# 2026-11-29: Stage 0 audit; #194 spec fixed; master plan written
 
-Current Phase: Garmin worker paused in production by hand on 2026-12-01 ~16:15 Israel time; #174 keeps the file as a record.
-Active Story: #174 rebased on main; migration guards pg_cron with to_regclass; byte-identical with iOS #243.
-Next Recommended Story: #191 user-memory auth fix, then the Vercel running-coach Supabase key fix.
-Blockers: Do not apply; prod already unscheduled. Timestamp 20261122180000 is older than applied 20261126140919.
-Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op; old file failed without pg_cron.
-Last Updated: 2026-12-02
+Current Phase: RunSmart analytics program Stage 0 (docs only); waiting for "go stage 1".
+Active Story: #194 Section 1 rewritten with real Garmin 3c/3b/3a; Codex P2s fixed; tasks/runsmart-master-plan-2026-11-29.md added.
+Next Recommended Story: Stage 1 PR 1: Garmin 3c (no Starter backfill/pull), after decision D1 on draft #148.
+Blockers: Decisions D1-D4, D9; Garmin prod prerequisites #191, key swap, #190, #174/#243, #148 are Nadav's.
+Last Validation: Docs only; every claim checked at web 146cb463 and iOS af21bea; git diff limited to specs/ and tasks/.
+Last Updated: 2026-11-29
+
+# 2026-11-29: Workout sync spec (Garmin, HealthKit background, incoming layer)
+
+Current Phase: Workout sync planning; spec only, no code or migrations.
+Active Story: specs/runsmart-workout-sync.md written; Phase 1 = Garmin fixes + HealthKit background ingestion.
+Next Recommended Story: Founder confirms what "Garmin 3a/3b/3c" mean, then Phase 1b HealthKit background in iOS.
+Blockers: 3a/3b/3c labels not found in any repo; spec maps them to #191, #190/#174, #148 as a guess.
+Last Validation: Docs only; claims checked against iOS origin/main af21bea and web origin/main 146cb463.
+Last Updated: 2026-11-29
 
 # 2026-11-27: C8.1a M6a re-mirrored after Codex review fixes (iOS 23e1c29)
 

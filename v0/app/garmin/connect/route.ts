@@ -6,6 +6,7 @@ import { resolveGarminOAuthClientId } from '@/lib/server/garmin-credentials'
 import { GARMIN_OAUTH_AUTHORIZE_URL } from '@/lib/server/garmin-endpoints'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { GARMIN_RETURN_FLAGS } from '@/lib/garmin/oauth-return'
+import { blockGarminConnectFlow } from '@/lib/server/garmin-route-guard'
 import { resolveRegisteredGarminRedirectUri } from '@/lib/server/garmin-redirect'
 
 export const dynamic = 'force-dynamic'
@@ -27,6 +28,9 @@ function asPositiveUserId(value: unknown): number | null {
 }
 
 export async function GET(request: NextRequest) {
+  const blocked = blockGarminConnectFlow()
+  if (blocked) return blocked
+
   try {
     if (!isGarminConnectEnabled()) {
       logger.warn('Garmin native gateway blocked by GARMIN_CONNECT_ENABLED feature flag')
