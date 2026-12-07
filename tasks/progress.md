@@ -1,9 +1,18 @@
+# 2026-12-07: #206 review fixes: Garmin account key, local device mapping, backfill tier note
+
+Current Phase: API auth gaps (#206). Review round on 8 open threads (Codex 1, CodeRabbit 7).
+Active Story: Fixed: getProfileIdForAuthUser read the profile UUID with Number(), so it always returned null. Replaced by getGarminAccountForAuthUser: the account's existing connection key (by auth_user_id, or profile_id on older rows), else a stable 52-bit key from the profile UUID; no migration. Connect puts the real profile UUID in the OAuth state. Disconnect revokes the session account's connection and ignores the local userId. The callback page stores the device and first-aha check under the local Dexie user. ai/garmin-insights uses the same lookup.
+Next Recommended Story: Founder decision on the user-memory backup findings (account leak on A signs out, B signs in; fresh browser overwriting the account backup; signed-out and legacy backups unreachable after sign-in). Plan proposed: own PR, not in #206.
+Blockers: The user-memory findings block #206 merge until fixed here or the user-memory change is moved out of #206. Backfill needs GARMIN_ACCESS_TIER=enterprise.
+Last Validation: vitest full suite (10 shards) 1,676 passed, 0 failed, 5 skipped (today-screen timed out once under load, passed on rerun); tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #206 Garmin connect follows the flag; insights and disconnect fixes
 
 Current Phase: API auth gaps (#206, includes #205). Founder 2026-12-06: GARMIN_CONNECT_ENABLED goes on at the device test pass, so the connect flow must work with it on.
 Active Story: Connect flow (/garmin/connect relay, POST /api/devices/garmin/connect, POST /api/devices/garmin/callback) now follows GARMIN_CONNECT_ENABLED via blockGarminConnectFlow(); every Garmin data route stays switched off. POST connect now needs a signed-in user and takes the account from the session (body userId, authUserId, profileId ignored). ai/garmin-insights GET needs a signed-in user; GET and POST read the session's profile, not the userId sent. Disconnect accepts an older connection with no auth_user_id when the runner's own profile id matches.
 Next Recommended Story: Founder yes to merge, then the Supabase service key swap; then close #205, #190, #191.
-Blockers: Founder must type "yes". Known gap kept: signed-out user-memory backups saved under the old raw deviceId are unreachable. Garmin backfill after connect is queued for garmin-worker-drain, whose pg_cron job is paused in production, so connect can succeed with no activities arriving until the worker runs again.
+Blockers: Founder must type "yes". Known gap kept: signed-out user-memory backups saved under the old raw deviceId are unreachable. Garmin backfill after connect is queued only when GARMIN_ACCESS_TIER=enterprise; with it unset (Starter, the default) enqueueGarminBackfillJob() returns null and no history is imported, even after garmin-worker-drain resumes. When it is set, the job waits for garmin-worker-drain, whose pg_cron job is paused in production, so connect can succeed with no activities arriving until the worker runs again.
 Last Validation: vitest full suite 1,674 passed, 0 failed, 5 skipped; tsc --noEmit clean; eslint on changed files 0 errors.
 Last Updated: 2026-12-07
 

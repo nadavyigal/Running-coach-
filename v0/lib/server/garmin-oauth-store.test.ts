@@ -170,3 +170,56 @@ describe('getGarminConnectionOwner', () => {
     await expect(getGarminConnectionOwner(42)).resolves.toBeNull()
   })
 })
+
+describe('getGarminAccountForAuthUser', () => {
+  const PROFILE_ID = '3f2b8c1e-9d4a-4e7b-8a6c-1b2d3e4f5a6b'
+
+  beforeEach(() => {
+    createAdminClientMock.mockReset()
+  })
+
+  function mockTables(profile: { id: string } | null, connections: Array<{ user_id: number }>) {
+    const or = vi.fn(() => ({ order: () => ({ limit: async () => ({ data: connections, error: null }) }) }))
+    createAdminClientMock.mockReturnValue({
+      from: (table: string) =>
+        table === 'profiles'
+          ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: profile, error: null }) }) }) }
+          : { select: () => ({ or }) },
+    })
+    return or
+  }
+
+  it('returns a stable numeric key for a UUID profile with no connection yet', async () => {
+    mockTables({ id: PROFILE_ID }, [])
+    const { getGarminAccountForAuthUser } = await import('./garmin-oauth-store')
+
+    const first = await getGarminAccountForAuthUser('auth-owner')
+    const second = await getGarminAccountForAuthUser('auth-owner')
+
+    expect(first).toMatchObject({ profileId: PROFILE_ID, hasConnection: false })
+    expect(Number.isSafeInteger(first?.userId)).toBe(true)
+    expect(first!.userId).toBeGreaterThan(0)
+    expect(second?.userId).toBe(first?.userId)
+  })
+
+  it('reuses the key of a connection linked to the account or, for older rows, to its profile', async () => {
+    const or = mockTables({ id: PROFILE_ID }, [{ user_id: 3 }])
+    const { getGarminAccountForAuthUser } = await import('./garmin-oauth-store')
+
+    await expect(getGarminAccountForAuthUser('auth-owner')).resolves.toEqual({
+      userId: 3,
+      profileId: PROFILE_ID,
+      hasConnection: true,
+    })
+    expect(or).toHaveBeenCalledWith(
+      `auth_user_id.eq.auth-owner,and(auth_user_id.is.null,profile_id.eq.${PROFILE_ID})`
+    )
+  })
+
+  it('returns null when the account has no profile', async () => {
+    mockTables(null, [])
+    const { getGarminAccountForAuthUser } = await import('./garmin-oauth-store')
+
+    await expect(getGarminAccountForAuthUser('auth-owner')).resolves.toBeNull()
+  })
+})

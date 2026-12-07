@@ -7,7 +7,7 @@ import { GARMIN_OAUTH_AUTHORIZE_URL } from '@/lib/server/garmin-endpoints';
 import { generateSignedState, generateCodeVerifier, generateCodeChallenge } from '../oauth-state';
 import { blockGarminConnectFlow } from '@/lib/server/garmin-route-guard';
 import { requireApiUser } from '@/lib/api-auth';
-import { getProfileIdForAuthUser } from '@/lib/server/garmin-oauth-store';
+import { getGarminAccountForAuthUser } from '@/lib/server/garmin-oauth-store';
 import { GARMIN_RETURN_FLAGS, returnFlagForNativeUri, type GarminReturnFlag } from '@/lib/garmin/oauth-return';
 import { resolveRegisteredGarminRedirectUri } from '@/lib/server/garmin-redirect';
 
@@ -30,8 +30,8 @@ async function handleGarminConnect(req: ApiRequest) {
 
     // The account comes from the session. userId, authUserId and profileId in the body are ignored.
     const { redirectUri } = await req.json();
-    const userId = await getProfileIdForAuthUser(auth.user.id);
-    if (!userId) {
+    const account = await getGarminAccountForAuthUser(auth.user.id);
+    if (!account) {
       return NextResponse.json({
         success: false,
         error: 'RunSmart profile not found'
@@ -133,11 +133,11 @@ async function handleGarminConnect(req: ApiRequest) {
 
     // The state is AES-256-GCM encrypted (see oauth-state.ts)
     const state = generateSignedState(
-      userId,
+      account.userId,
       oauthRedirectUri,
       codeVerifier,
       auth.user.id,
-      String(userId),
+      account.profileId,
       returnFlag
     );
 

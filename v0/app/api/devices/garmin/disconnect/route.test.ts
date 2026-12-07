@@ -1,9 +1,8 @@
 const revokeGarminConnectionMock = vi.hoisted(() =>
   vi.fn(async () => ({ revokedUpstream: true, hadStoredTokens: true }))
 )
-const getGarminConnectionOwnerMock = vi.hoisted(() => vi.fn())
 const requireApiUserMock = vi.hoisted(() => vi.fn())
-const getProfileIdForAuthUserMock = vi.hoisted(() => vi.fn())
+const getGarminAccountForAuthUserMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/security.middleware', () => ({
   withApiSecurity: (handler: any) => handler,
@@ -20,8 +19,7 @@ vi.mock('@/lib/api-auth', () => ({
 }))
 
 vi.mock('@/lib/server/garmin-oauth-store', () => ({
-  getGarminConnectionOwner: getGarminConnectionOwnerMock,
-  getProfileIdForAuthUser: getProfileIdForAuthUserMock,
+  getGarminAccountForAuthUser: getGarminAccountForAuthUserMock,
   revokeGarminConnection: revokeGarminConnectionMock,
 }))
 
@@ -46,22 +44,24 @@ async function disconnect(body: unknown, headers?: Record<string, string>) {
 describe('/api/devices/garmin/disconnect', () => {
   beforeEach(() => {
     revokeGarminConnectionMock.mockClear()
-    getGarminConnectionOwnerMock.mockReset()
-    getGarminConnectionOwnerMock.mockResolvedValue({ authUserId: 'auth-owner' })
     requireApiUserMock.mockReset()
     requireApiUserMock.mockResolvedValue({ user: { id: 'auth-owner' } })
-    getProfileIdForAuthUserMock.mockReset()
-    getProfileIdForAuthUserMock.mockResolvedValue(7)
+    getGarminAccountForAuthUserMock.mockReset()
+    getGarminAccountForAuthUserMock.mockResolvedValue({
+      userId: 987654321,
+      profileId: '3f2b8c1e-9d4a-4e7b-8a6c-1b2d3e4f5a6b',
+      hasConnection: true,
+    })
   })
 
-  it('revokes the Garmin connection for its signed-in owner', async () => {
-    const res = await disconnect({ userId: 42 })
+  it('revokes the signed-in account\'s connection, not the local user id the browser sends', async () => {
+    const res = await disconnect({ userId: 3 })
 
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
     expect(res.body.revokedUpstream).toBe(true)
-    expect(getGarminConnectionOwnerMock).toHaveBeenCalledWith(42)
-    expect(revokeGarminConnectionMock).toHaveBeenCalledWith(42)
+    expect(getGarminAccountForAuthUserMock).toHaveBeenCalledWith('auth-owner')
+    expect(revokeGarminConnectionMock).toHaveBeenCalledWith(987654321)
   })
 
   it('rejects a signed-out caller, even with a matching x-user-id header', async () => {
@@ -75,44 +75,25 @@ describe('/api/devices/garmin/disconnect', () => {
       error: 'Sign in to disconnect Garmin.',
       code: 'AUTH_REQUIRED',
     })
-    expect(getGarminConnectionOwnerMock).not.toHaveBeenCalled()
+    expect(getGarminAccountForAuthUserMock).not.toHaveBeenCalled()
     expect(revokeGarminConnectionMock).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['belongs to another account', { authUserId: 'auth-someone-else' }],
-    ['has no linked account and another profile id', { authUserId: null }],
-    ['does not exist and is not this runner\'s profile', null],
-  ])('refuses when the connection %s', async (_label, owner) => {
-    getGarminConnectionOwnerMock.mockResolvedValue(owner)
+    ['has no profile', null],
+    ['has no Garmin connection', { userId: 5, profileId: 'p', hasConnection: false }],
+  ])('returns 404 when the account %s', async (_label, account) => {
+    getGarminAccountForAuthUserMock.mockResolvedValue(account)
 
-    const res = await disconnect({ userId: 42 }, { 'x-user-id': '42' })
+    const res = await disconnect({ userId: 42 })
 
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(404)
     expect(res.body.success).toBe(false)
     expect(revokeGarminConnectionMock).not.toHaveBeenCalled()
   })
 
-  it('lets the runner disconnect an older connection with no linked account', async () => {
-    getGarminConnectionOwnerMock.mockResolvedValue({ authUserId: null })
-    getProfileIdForAuthUserMock.mockResolvedValue(42)
-
-    const res = await disconnect({ userId: 42 })
-
-    expect(res.status).toBe(200)
-    expect(getProfileIdForAuthUserMock).toHaveBeenCalledWith('auth-owner')
-    expect(revokeGarminConnectionMock).toHaveBeenCalledWith(42)
-  })
-
-  it('rejects an invalid userId', async () => {
-    const res = await disconnect({ userId: '42' })
-
-    expect(res.status).toBe(400)
-    expect(revokeGarminConnectionMock).not.toHaveBeenCalled()
-  })
-
-  it('does not revoke when the owner lookup fails', async () => {
-    getGarminConnectionOwnerMock.mockRejectedValue(new Error('database unavailable'))
+  it('does not revoke when the account lookup fails', async () => {
+    getGarminAccountForAuthUserMock.mockRejectedValue(new Error('database unavailable'))
 
     const res = await disconnect({ userId: 42 })
 

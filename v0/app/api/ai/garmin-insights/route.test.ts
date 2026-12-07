@@ -11,9 +11,10 @@ vi.mock("@/lib/api-auth", () => ({
   requireApiUser: (...args: unknown[]) => requireApiUserMock(...args),
 }))
 
-// The signed-in account test-user owns profile 42.
+// The signed-in account test-user has Garmin key 42.
 vi.mock("@/lib/server/garmin-oauth-store", () => ({
-  getProfileIdForAuthUser: async (authUserId: string) => (authUserId === "test-user" ? 42 : null),
+  getGarminAccountForAuthUser: async (authUserId: string) =>
+    authUserId === "test-user" ? { userId: 42, profileId: "profile-uuid", hasConnection: true } : null,
 }))
 
 vi.mock("@ai-sdk/openai", () => ({

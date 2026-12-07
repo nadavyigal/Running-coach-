@@ -10,9 +10,15 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => searchParamsRef.current,
 }))
 
-vi.mock('@/lib/db', () => ({
-  db: { wearableDevices: { where: vi.fn(() => ({ first: vi.fn(async () => undefined) })), add: vi.fn(), update: vi.fn() } },
+const wearableDevicesMock = vi.hoisted(() => ({
+  where: vi.fn(() => ({ first: vi.fn(async () => undefined) })),
+  add: vi.fn(),
+  update: vi.fn(),
 }))
+
+vi.mock('@/lib/db', () => ({ db: { wearableDevices: wearableDevicesMock } }))
+
+vi.mock('@/lib/dbUtils', () => ({ getCurrentUser: vi.fn(async () => ({ id: 3 })) }))
 
 vi.mock('@/lib/analytics', () => ({ trackAnalyticsEvent: vi.fn(async () => undefined) }))
 vi.mock('@/lib/garminFirstAhaStorage', () => ({ hasSeenGarminFirstAha: () => true }))
@@ -60,5 +66,21 @@ describe('/garmin/callback page', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/devices/garmin/callback', expect.anything()))
     expect(openRelayMock).not.toHaveBeenCalled()
+  })
+
+  it('stores the device under the local user when the server Garmin key differs', async () => {
+    searchParamsRef.current = new URLSearchParams({ code: 'garmin-code', state: 'v2.w.iv.ct.tag' })
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({ success: true, userId: 987654321, device: { name: 'Forerunner', deviceId: 'garmin-x' } }),
+        { status: 200 }
+      )
+    )
+
+    render(<GarminCallbackPage />)
+
+    await waitFor(() => expect(wearableDevicesMock.add).toHaveBeenCalled())
+    expect(wearableDevicesMock.where).toHaveBeenCalledWith({ userId: 3, type: 'garmin' })
+    expect(wearableDevicesMock.add).toHaveBeenCalledWith(expect.objectContaining({ userId: 3, deviceId: 'garmin-x' }))
   })
 })

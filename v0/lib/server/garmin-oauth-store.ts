@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { createHash } from 'node:crypto'
+
 import { decryptToken, encryptToken } from '@/app/api/devices/garmin/token-crypto'
 import { logger } from '@/lib/logger'
 import { resolveGarminOAuthClientCredentials } from '@/lib/server/garmin-credentials'
@@ -320,24 +322,57 @@ export async function deleteGarminTokens(userId: number): Promise<void> {
   }
 }
 
-/** The account a connection is linked to, for ownership checks. Does not touch tokens. */
-/** The numeric profile id (Garmin `user_id`) of a signed-in account, or null. */
-export async function getProfileIdForAuthUser(authUserId: string): Promise<number | null> {
+export interface GarminAccount {
+  /** Garmin `user_id` key. Not the local Dexie user id. */
+  userId: number
+  profileId: string
+  hasConnection: boolean
+}
+
+// `profiles.id` is a UUID and `garmin_connections.user_id` is a bigint, so a
+// profile without a connection gets a stable 52-bit key derived from its UUID.
+function garminUserIdFromProfileId(profileId: string): number {
+  return Number.parseInt(createHash('sha256').update(profileId).digest('hex').slice(0, 13), 16) + 1
+}
+
+/**
+ * The Garmin key and profile of a signed-in account, or null when it has no profile.
+ * A connection linked to the account (or, for older rows without auth_user_id, to
+ * its profile) keeps its existing key.
+ */
+export async function getGarminAccountForAuthUser(authUserId: string): Promise<GarminAccount | null> {
   const supabase = createAdminClient()
-  const { data, error } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('id')
     .eq('auth_user_id', authUserId)
     .maybeSingle()
 
-  if (error) {
-    throw new Error(`Failed to read profiles: ${error.message}`)
+  if (profileError) {
+    throw new Error(`Failed to read profiles: ${profileError.message}`)
   }
 
-  const id = Number((data as { id: unknown } | null)?.id)
-  return Number.isSafeInteger(id) && id > 0 ? id : null
+  const profileId = (profile as { id: unknown } | null)?.id
+  if (typeof profileId !== 'string' || !profileId) return null
+
+  const { data: rows, error } = await supabase
+    .from('garmin_connections')
+    .select('user_id')
+    .or(`auth_user_id.eq.${authUserId},and(auth_user_id.is.null,profile_id.eq.${profileId})`)
+    .order('connected_at', { ascending: false })
+    .limit(1)
+
+  if (error) {
+    throw new Error(`Failed to read garmin_connections: ${error.message}`)
+  }
+
+  const existing = (rows as Array<{ user_id: number }> | null)?.[0]
+  return existing
+    ? { userId: existing.user_id, profileId, hasConnection: true }
+    : { userId: garminUserIdFromProfileId(profileId), profileId, hasConnection: false }
 }
 
+/** The account a connection is linked to, for ownership checks. Does not touch tokens. */
 export async function getGarminConnectionOwner(
   userId: number
 ): Promise<{ authUserId: string | null } | null> {
