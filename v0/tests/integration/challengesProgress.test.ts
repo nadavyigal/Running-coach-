@@ -24,9 +24,14 @@ function fakeQuery(table: string) {
   const filters: Array<(row: Row) => boolean> = []
   let updatePayload: Row | null = null
   let limit: number | null = null
+  let ordering: { column: string; ascending: boolean } | null = null
 
   const matched = () => {
     const found = rows.filter((row) => filters.every((filter) => filter(row)))
+    if (ordering) {
+      const { column, ascending } = ordering
+      found.sort((a, b) => String(a[column]).localeCompare(String(b[column])) * (ascending ? 1 : -1))
+    }
     return limit === null ? found : found.slice(0, limit)
   }
 
@@ -44,7 +49,10 @@ function fakeQuery(table: string) {
       filters.push((row) => String(row[column]) < value)
       return builder
     },
-    order: () => builder,
+    order: (column: string, options?: { ascending?: boolean }) => {
+      ordering = { column, ascending: options?.ascending ?? true }
+      return builder
+    },
     limit: (count: number) => {
       limit = count
       return builder
@@ -213,6 +221,22 @@ describe('/api/challenges/[id]/progress', () => {
     expect(db.tables.user_streaks).toEqual([
       expect.objectContaining({ user_id: 42, auth_user_id: ACCOUNT_A, best_streak: 1 }),
     ])
+  })
+
+  it("uses the account's newest enrollment when it holds several for the challenge", async () => {
+    const older = { ...enrollment(41, ACCOUNT_A, dayKeyOffset(-5)), updated_at: '2026-11-01T00:00:00.000Z' }
+    const newer = { ...enrollment(42, ACCOUNT_A, todayKey()), updated_at: '2026-12-01T00:00:00.000Z' }
+    db.tables.challenge_enrollments.push(older, newer)
+    db.sessionUserId = ACCOUNT_A
+    const { GET } = await loadRoute()
+
+    const res = await GET(progressRequest('?selfReport=true'), { params: { id: 'challenge-1' } })
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.startedAt).toBe(todayKey())
+    expect(newer.progress).toMatchObject({ completedDays: [todayKey()] })
+    expect(older.progress).toEqual({ completedDays: [], completionSource: {} })
   })
 
   it("neither reads nor overwrites a streak row that another account owns under the same local id", async () => {
