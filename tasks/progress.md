@@ -1,3 +1,10 @@
+# 2026-12-07: Refresh web PR #209 after the tar audit fix
+
+Current Phase: Re-run GitHub checks against the current main branch.
+Active Story: Merged main with the two dev-only tar advisory exceptions. Preserved the main and PR progress entries.
+Last Validation: Merge conflict limited to the progress log. GitHub checks pending.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #209 re-mirrored after the iOS #297 Codex fix (past day refused)
 
 Current Phase: Migration mirror; branch cursor/mirror-athlete-add-own-workout.
@@ -14,6 +21,14 @@ Active Story: Web twin of iOS #297. Migration and docs/migration-ledger.md byte-
 Next Recommended Story: Founder yes to merge after iOS #297. Apply order: Batch C (applied 2026-12-02), then this function, on its own founder yes.
 Blockers: Founder decision. Not applied anywhere. No web code change.
 Last Validation: iOS scripts/check-migration-drift.sh on this worktree: 34 files, 1 drifted (20261203120000_coach_get_athletes_workouts_v2.sql, already missing from web main; the ledger says it needs its own PR).
+Last Updated: 2026-12-07
+
+# 2026-12-07: Two node-tar advisories under the existing dev-only audit exception
+
+Current Phase: Restore the web CI audit gate.
+Active Story: Add GHSA-343g-5v7x-x325 and GHSA-5qxq-cgm8-6j7r to the existing @capacitor/cli node-tar exception. The lockfile marks both @capacitor/cli and tar as development dependencies.
+Next Recommended Story: Verify GitHub CI, then merge on existing founder approval and refresh #209, #211 and #212 from main.
+Last Validation: npm audit --package-lock-only returned no advisory IDs outside the configured allowlist. No dependency versions or lockfile changed. The exact audit-ci command passed locally. GitHub refused to cancel the earlier run, so this progress update triggers CI on a new head.
 Last Updated: 2026-12-07
 
 # 2026-12-07: Challenge progress reads only the signed-in account (security fix)
