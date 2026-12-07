@@ -11,6 +11,11 @@ vi.mock('@/lib/garmin/sync/syncUser', () => ({
   syncGarminUser: syncGarminUserMock,
 }))
 
+// #191 switches this route off for users (lib/server/garmin-route-guard.ts, covered by
+// garmin-route-guard.test.ts). These tests keep the code behind the switch working for
+// when Garmin goes live again, so the switch is turned off here.
+vi.mock('@/lib/server/garmin-route-guard', () => ({ blockGarminRoute: () => null }))
+
 function backfillRequest() {
   return new Request('http://localhost/api/devices/garmin/backfill', {
     method: 'POST',

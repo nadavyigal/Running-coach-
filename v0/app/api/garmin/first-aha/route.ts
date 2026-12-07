@@ -1,31 +1,12 @@
 import { NextResponse } from 'next/server'
 
 import { buildUnavailableGarminFirstAha, generateGarminFirstAha } from '@/lib/server/garmin-first-aha-service'
-import { getGarminOAuthState } from '@/lib/server/garmin-oauth-store'
+import { getGarminAccountForAuthUser, getGarminOAuthState } from '@/lib/server/garmin-oauth-store'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
-function parseUserId(req: Request): number | null {
-  const headerValue = req.headers.get('x-user-id')?.trim() ?? ''
-  if (headerValue) {
-    const parsed = Number.parseInt(headerValue, 10)
-    if (Number.isFinite(parsed) && parsed > 0) return parsed
-  }
-
-  const queryValue = new URL(req.url).searchParams.get('userId')?.trim() ?? ''
-  if (!queryValue) return null
-
-  const parsed = Number.parseInt(queryValue, 10)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
-}
-
-export async function GET(req: Request) {
-  const userId = parseUserId(req)
-  if (!userId) {
-    return NextResponse.json({ error: 'Valid userId is required' }, { status: 400 })
-  }
-
+export async function GET(_req: Request) {
   const supabase = await createClient()
   const {
     data: { user },
@@ -36,17 +17,16 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const oauthState = await getGarminOAuthState(userId)
-  if (!oauthState) {
+  // The connection comes from the signed-in account. The browser still sends its
+  // local user id (header or query); that id is not the Garmin key, so it is ignored.
+  const account = await getGarminAccountForAuthUser(user.id)
+  const oauthState = account?.hasConnection ? await getGarminOAuthState(account.userId) : null
+  if (!account || !oauthState) {
     return NextResponse.json(buildUnavailableGarminFirstAha(), { status: 404 })
   }
 
-  if (oauthState.authUserId !== user.id) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
-
   try {
-    const result = await generateGarminFirstAha(userId, oauthState)
+    const result = await generateGarminFirstAha(account.userId, oauthState)
     return NextResponse.json(result)
   } catch (error) {
     console.error('[api/garmin/first-aha] Failed:', error)

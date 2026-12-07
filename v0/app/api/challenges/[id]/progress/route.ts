@@ -29,20 +29,6 @@ interface GarminActivityRow {
   start_time: string | null
 }
 
-function parseUserId(req: Request): number | null {
-  const fromHeader = req.headers.get('x-user-id')?.trim() ?? ''
-  if (fromHeader.length > 0) {
-    const parsed = Number.parseInt(fromHeader, 10)
-    if (Number.isFinite(parsed) && parsed > 0) return parsed
-  }
-
-  const fromQuery = new URL(req.url).searchParams.get('userId')?.trim() ?? ''
-  if (!fromQuery) return null
-
-  const parsed = Number.parseInt(fromQuery, 10)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
-}
-
 function formatDateKey(date: Date): string {
   const year = date.getFullYear()
   const month = `${date.getMonth() + 1}`.padStart(2, '0')
@@ -97,14 +83,17 @@ function parseSelfReportFlag(req: Request): boolean {
 }
 
 async function loadEnrollment(params: {
-  userId: number
+  authUserId: string
   challengeId: string
 }): Promise<ChallengeEnrollmentRow | null> {
+  // One account can hold several rows (one per local user id); use the newest.
   const response = await createAdminClient()
     .from('challenge_enrollments')
     .select('user_id,auth_user_id,challenge_id,started_at,completed_at,progress,challenges!inner(duration_days,slug,title)')
-    .eq('user_id', params.userId)
+    .eq('auth_user_id', params.authUserId)
     .eq('challenge_id', params.challengeId)
+    .order('updated_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
 
   if (response.error) {
@@ -116,7 +105,7 @@ async function loadEnrollment(params: {
 }
 
 async function loadGarminCompletionDays(params: {
-  userId: number
+  authUserId: string
   startedAt: string
   durationDays: number
 }): Promise<string[]> {
@@ -129,7 +118,7 @@ async function loadGarminCompletionDays(params: {
   const activities = await createAdminClient()
     .from('garmin_activities')
     .select('start_time')
-    .eq('user_id', params.userId)
+    .eq('auth_user_id', params.authUserId)
     .gte('start_time', startDate.toISOString())
     .lt('start_time', endDate.toISOString())
 
@@ -147,9 +136,9 @@ async function loadGarminCompletionDays(params: {
 }
 
 export async function GET(req: Request, context: { params: { id: string } }) {
-  const userId = parseUserId(req)
-  if (!userId) {
-    return NextResponse.json({ error: 'Valid userId is required' }, { status: 400 })
+  const authUserId = await resolveAuthUserId()
+  if (!authUserId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   const challengeId = context.params.id?.trim()
@@ -158,23 +147,18 @@ export async function GET(req: Request, context: { params: { id: string } }) {
   }
 
   try {
-    const [authUserId, enrollment] = await Promise.all([
-      resolveAuthUserId(),
-      loadEnrollment({ userId, challengeId }),
-    ])
+    const enrollment = await loadEnrollment({ authUserId, challengeId })
 
     if (!enrollment) {
       return NextResponse.json({ error: 'Challenge enrollment not found' }, { status: 404 })
     }
 
-    if (authUserId && enrollment.auth_user_id && enrollment.auth_user_id !== authUserId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
+    const userId = enrollment.user_id
 
     const durationDays = Math.max(1, enrollment.challenges?.duration_days ?? 21)
     const previousState = parseChallengeProgress(enrollment.progress)
     const garminCompletionDays = await loadGarminCompletionDays({
-      userId,
+      authUserId,
       startedAt: enrollment.started_at,
       durationDays,
     })
@@ -219,6 +203,7 @@ export async function GET(req: Request, context: { params: { id: string } }) {
         .from('challenge_enrollments')
         .update(updatePayload)
         .eq('user_id', userId)
+        .eq('auth_user_id', authUserId)
         .eq('challenge_id', challengeId)
 
       if (updateResult.error) {
@@ -228,7 +213,7 @@ export async function GET(req: Request, context: { params: { id: string } }) {
 
     const streaksResult = await createAdminClient()
       .from('user_streaks')
-      .select('best_streak')
+      .select('auth_user_id,best_streak')
       .eq('user_id', userId)
       .maybeSingle()
 
@@ -236,25 +221,30 @@ export async function GET(req: Request, context: { params: { id: string } }) {
       throw new Error(`Failed to load user streaks: ${streaksResult.error.message}`)
     }
 
-    const persistedBestStreak = (streaksResult.data as { best_streak?: number } | null)?.best_streak ?? 0
+    // user_streaks is keyed by local user id, which is not unique across accounts.
+    const streakRow = streaksResult.data as { auth_user_id: string | null; best_streak?: number } | null
+    const streakRowIsOwn = !streakRow || streakRow.auth_user_id === authUserId
+    const persistedBestStreak = streakRowIsOwn ? streakRow?.best_streak ?? 0 : 0
     const nextBestStreak = Math.max(persistedBestStreak, snapshot.streak.best)
 
-    const upsertStreaks = await createAdminClient()
-      .from('user_streaks')
-      .upsert(
-        {
-          user_id: userId,
-          auth_user_id: authUserId,
-          current_streak: snapshot.streak.current,
-          best_streak: nextBestStreak,
-          last_active_day: snapshot.streak.lastActiveDay,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id' }
-      )
+    if (streakRowIsOwn) {
+      const upsertStreaks = await createAdminClient()
+        .from('user_streaks')
+        .upsert(
+          {
+            user_id: userId,
+            auth_user_id: authUserId,
+            current_streak: snapshot.streak.current,
+            best_streak: nextBestStreak,
+            last_active_day: snapshot.streak.lastActiveDay,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' }
+        )
 
-    if (upsertStreaks.error) {
-      throw new Error(`Failed to upsert user streaks: ${upsertStreaks.error.message}`)
+      if (upsertStreaks.error) {
+        throw new Error(`Failed to upsert user streaks: ${upsertStreaks.error.message}`)
+      }
     }
 
     return NextResponse.json({
