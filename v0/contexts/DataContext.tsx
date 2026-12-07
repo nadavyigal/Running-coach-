@@ -5,7 +5,7 @@ import type { User, Plan, Goal, Run, Workout } from "@/lib/db"
 import { dbUtils } from "@/lib/dbUtils"
 import { syncUserRunData } from "@/lib/run-recording"
 import { bindLocalDataToAccount, captureLocalDataGuard, syncUserMemory } from "@/lib/userMemory"
-import { SIGNED_OUT_OWNER } from "@/lib/userMemoryKey"
+import { SIGNED_OUT_OWNER } from "@/lib/userMemoryOwner"
 import { useAuth } from "@/lib/auth-context"
 import { useGarminRealtime } from "@/lib/hooks/useGarminRealtime"
 
@@ -137,7 +137,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const sessionOwner = authLoading ? null : authUser?.id ?? SIGNED_OUT_OWNER
   // Set once the local data is bound to sessionOwner. Backups upload only then.
   const [uploadOwner, setUploadOwner] = useState<string | null>(null)
-  // Bumped to bind again: after a failed bind (offline) or a stale backup base.
+  // Bumped to bind again after a failed bind (offline).
   const [bindAttempt, setBindAttempt] = useState(0)
 
   const userId = user?.id ?? null
@@ -299,7 +299,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   }, [refreshPlan, refreshRuns, userId])
 
   // Initial load, and again whenever the signed-in account changes: the local data
-  // is bound to the account (claimed, restored or cleared) before it is read.
+  // is bound to the account (restored or cleared) before it is read.
   useEffect(() => {
     if (!sessionOwner) return
     let cancelled = false
@@ -390,11 +390,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
 
     memorySyncTimeout.current = setTimeout(() => {
-      syncUserMemory(user.id, uploadOwner)
-        .then((rebind) => {
-          if (rebind) setBindAttempt((attempt) => attempt + 1)
-        })
-        .catch((syncError) => {
+      syncUserMemory(user.id, uploadOwner).catch((syncError) => {
         console.warn("[DataContext] User memory sync failed:", syncError)
       })
     }, 2000)
