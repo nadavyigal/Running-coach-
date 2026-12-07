@@ -25,6 +25,7 @@ function fakeQuery(table: string) {
   let ordering: { column: string; ascending: boolean } | null = null
   let limit: number | null = null
   let upserted: Row[] | null = null
+  let updatePayload: Row | null = null
 
   const matched = () => {
     if (upserted) return upserted
@@ -40,6 +41,18 @@ function fakeQuery(table: string) {
     select: () => builder,
     eq: (column: string, value: unknown) => {
       filters.push((row) => row[column] === value)
+      return builder
+    },
+    gte: (column: string, value: string) => {
+      filters.push((row) => String(row[column]) >= value)
+      return builder
+    },
+    lt: (column: string, value: string) => {
+      filters.push((row) => String(row[column]) < value)
+      return builder
+    },
+    update: (payload: Row) => {
+      updatePayload = payload
       return builder
     },
     order: (column: string, options?: { ascending?: boolean }) => {
@@ -65,8 +78,13 @@ function fakeQuery(table: string) {
       return builder
     },
     maybeSingle: () => Promise.resolve({ data: matched()[0] ?? null, error: null }),
-    then: (resolve: (value: { data: Row[]; error: null }) => unknown) =>
-      Promise.resolve(resolve({ data: matched(), error: null })),
+    then: (resolve: (value: { data: Row[]; error: null }) => unknown) => {
+      if (updatePayload) {
+        for (const row of matched()) Object.assign(row, updatePayload)
+        return Promise.resolve(resolve({ data: [], error: null }))
+      }
+      return Promise.resolve(resolve({ data: matched(), error: null }))
+    },
   }
 
   return builder
@@ -101,10 +119,6 @@ function enrollment(userId: number, authUserId: string, challengeId: string): Ro
   }
 }
 
-function listRequest(query = '', headers: Record<string, string> = {}) {
-  return new Request(`http://localhost/api/challenges${query}`, { method: 'GET', headers })
-}
-
 function joinRequest(body: Record<string, unknown>, headers: Record<string, string> = {}) {
   return new Request('http://localhost/api/challenges', {
     method: 'POST',
@@ -115,6 +129,10 @@ function joinRequest(body: Record<string, unknown>, headers: Record<string, stri
 
 async function loadRoute() {
   return import('@/app/api/challenges/route')
+}
+
+async function loadProgressRoute() {
+  return import('@/app/api/challenges/[id]/progress/route')
 }
 
 function joinedIds(body: { challenges: Array<{ id: string; joined: boolean }> }): string[] {
@@ -128,13 +146,16 @@ describe('/api/challenges', () => {
     db.tables = {
       challenges: [challenge('challenge-1', 'start-running'), challenge('challenge-2', 'base-builder')],
       challenge_enrollments: [enrollment(7, ACCOUNT_B, 'challenge-1')],
+      garmin_activities: [],
+      user_streaks: [],
     }
   })
 
-  it('GET returns 401 and reads nothing when signed out, even with a userId', async () => {
+  // GET takes no request, so no query or header userId can reach it.
+  it('GET returns 401 and reads nothing when signed out', async () => {
     const { GET } = await loadRoute()
 
-    const res = await GET(listRequest('?userId=7', { 'x-user-id': '7' }))
+    const res = await GET()
 
     expect(res.status).toBe(401)
     expect(await res.json()).toEqual({ error: 'Unauthorized' })
@@ -152,11 +173,11 @@ describe('/api/challenges', () => {
     expect(db.tables.challenge_enrollments).toHaveLength(1)
   })
 
-  it("GET does not show B's enrollments to A, even when A passes B's userId", async () => {
+  it("GET does not show B's enrollments to A", async () => {
     db.sessionUserId = ACCOUNT_A
     const { GET } = await loadRoute()
 
-    const res = await GET(listRequest('?userId=7', { 'x-user-id': '7' }))
+    const res = await GET()
     const body = await res.json()
 
     expect(res.status).toBe(200)
@@ -185,7 +206,7 @@ describe('/api/challenges', () => {
     db.sessionUserId = ACCOUNT_A
     const { GET } = await loadRoute()
 
-    const res = await GET(listRequest())
+    const res = await GET()
     const body = await res.json()
 
     expect(res.status).toBe(200)
@@ -214,7 +235,7 @@ describe('/api/challenges', () => {
       challenge: { id: 'challenge-2', slug: 'base-builder', durationDays: 21 },
       enrollment: { challenge_id: 'challenge-2', started_at: expect.any(String) },
     })
-    expect(joinedIds(await (await GET(listRequest())).json())).toEqual(['challenge-2'])
+    expect(joinedIds(await (await GET()).json())).toEqual(['challenge-2'])
 
     const own = db.tables.challenge_enrollments.find((row) => row.auth_user_id === ACCOUNT_A)
     if (!own) throw new Error('expected an enrollment for account A')
@@ -226,5 +247,22 @@ describe('/api/challenges', () => {
     expect(again.status).toBe(200)
     expect(againBody.enrollment.progress).toEqual(own.progress)
     expect(db.tables.challenge_enrollments.filter((row) => row.auth_user_id === ACCOUNT_A)).toHaveLength(1)
+  })
+
+  it('a new join loads its progress through the account-scoped progress route', async () => {
+    db.sessionUserId = ACCOUNT_A
+    const { POST } = await loadRoute()
+    const { GET: getProgress } = await loadProgressRoute()
+
+    const joined = await POST(joinRequest({ challengeId: 'challenge-2' }))
+    expect(joined.status).toBe(201)
+
+    const res = await getProgress(new Request('http://localhost/api/challenges/challenge-2/progress?selfReport=true'), {
+      params: { id: 'challenge-2' },
+    })
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body).toMatchObject({ challengeId: 'challenge-2', completedToday: true, completedDays: 1 })
   })
 })
