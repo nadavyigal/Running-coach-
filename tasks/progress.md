@@ -1,3 +1,12 @@
+# 2026-12-07: #206 follow-up: disconnect revokes every active row; callback resolves the local user first
+
+Current Phase: API auth gaps (#206). Two new CodeRabbit findings on the Garmin fix.
+Active Story: Disconnect revokes every non-revoked, non-disconnected garmin_connections row of the signed-in account (auth_user_id, or profile_id on older rows); a failed revoke returns 500. The callback page resolves the local Dexie user before the code exchange and shows an error instead of success when it cannot.
+Next Recommended Story: Founder decision on the user-memory backup findings (c, d) and on removing getGarminConnectionOwner.
+Blockers: User-memory findings still block #206 merge.
+Last Validation: vitest full suite (10 shards) 1,681 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #206 review fixes: Garmin account key, local device mapping, backfill tier note
 
 Current Phase: API auth gaps (#206). Review round on 8 open threads (Codex 1, CodeRabbit 7).
