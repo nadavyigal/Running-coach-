@@ -1,3 +1,12 @@
+# 2026-12-07: Challenges list and join use only the signed-in account (security fix)
+
+Current Phase: Security fix; branch cursor/challenges-list-auth from main (follow-up to #210).
+Active Story: /api/challenges GET and POST trusted a client userId, so anyone could see which challenges a runner joined and create enrollments without signing in. Now both return 401 when signed out before any read; GET marks joined from rows with the session auth_user_id; POST writes auth_user_id from the session and a user_id derived from the account id (sha256, 52 bits), returns the existing row (200) when the account already joined; client userId ignored. Challenges page and the Garmin first-aha join no longer send userId. No migration.
+Next Recommended Story: Founder yes and merge, after #210.
+Blockers: Founder decision. Signed-out runners now get an error on the challenges page; enrollments with null auth_user_id are not shown.
+Last Validation: challengesJoin 6/6 (all 6 fail on the old route); full Vitest 10 shards 1601 passed, 5 skipped; tsc and lint exit 0. Local node_modules from a worktree whose lockfile differs by a few patch versions; CI runs npm ci.
+Last Updated: 2026-12-07
+
 # 2026-12-07: Clear new npm audit failures (dompurify bump, tar and glob allowlist)
 
 Current Phase: CI repair; branch cursor/audit-tar-dompurify from main.
