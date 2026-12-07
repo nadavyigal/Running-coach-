@@ -1,3 +1,12 @@
+# 2026-12-07: Challenge progress reads only the signed-in account (security fix)
+
+Current Phase: Security fix; branch cursor/challenge-progress-auth from main.
+Active Story: /api/challenges/[id]/progress used a client userId with the admin client and an optional sign-in check, so anyone could read another runner's enrollment and Garmin activity dates. Now: 401 when signed out; enrollment, Garmin activities and enrollment update bound to the session auth_user_id; client userId ignored; user_streaks row only read or written when owned by the session account. Challenges page no longer sends userId to this route. No migration (auth_user_id already on both tables).
+Next Recommended Story: Founder yes and merge. Follow-up: /api/challenges GET and POST still trust a client userId.
+Blockers: Founder decision. Enrollments or Garmin rows with null auth_user_id no longer show for anyone.
+Last Validation: challengesProgress 6/6 (the 5 ownership tests fail on the old route); full Vitest 10 shards 1600 passed, 5 skipped before the ordering test; tsc and lint exit 0; CI green on 049cffb.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #206 is Garmin only; user-memory backup change moved to its own PR
 
 Current Phase: API auth gaps (#206). Founder 2026-12-07 (Q1): split the user-memory backup work out of #206.
