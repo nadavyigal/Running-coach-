@@ -1,3 +1,10 @@
+# 2026-12-07: Refresh web PR #207 after the tar audit fix
+
+Current Phase: Re-run GitHub checks against the current main branch.
+Active Story: Merged main with the two dev-only tar advisory exceptions. Preserved the main and PR progress entries.
+Last Validation: Merge conflict limited to the progress log. GitHub checks pending.
+Last Updated: 2026-12-07
+
 # 2026-12-07: Garmin pause record refreshed for PR #207
 
 Current Phase: Record the existing production pause in source control.
@@ -23,6 +30,14 @@ Next Recommended Story: #191 user-memory auth fix, then the Vercel running-coach
 Blockers: Do not apply; prod already unscheduled. Timestamp 20261122180000 is older than applied 20261126140919.
 Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op; old file failed without pg_cron.
 Last Updated: 2026-12-02
+
+# 2026-12-07: Two node-tar advisories under the existing dev-only audit exception
+
+Current Phase: Restore the web CI audit gate.
+Active Story: Add GHSA-343g-5v7x-x325 and GHSA-5qxq-cgm8-6j7r to the existing @capacitor/cli node-tar exception. The lockfile marks both @capacitor/cli and tar as development dependencies.
+Next Recommended Story: Verify GitHub CI, then merge on existing founder approval and refresh #209, #211 and #212 from main.
+Last Validation: npm audit --package-lock-only returned no advisory IDs outside the configured allowlist. No dependency versions or lockfile changed. The exact audit-ci command passed locally. GitHub refused to cancel the earlier run, so this progress update triggers CI on a new head.
+Last Updated: 2026-12-07
 
 # 2026-12-07: Challenge progress reads only the signed-in account (security fix)
 
