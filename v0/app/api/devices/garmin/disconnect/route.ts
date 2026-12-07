@@ -1,37 +1,47 @@
 import { NextResponse } from 'next/server'
 import { withApiSecurity, ApiRequest } from '@/lib/security.middleware'
 import { logger } from '@/lib/logger'
-import { revokeGarminConnection } from '@/lib/server/garmin-oauth-store'
+import { requireApiUser } from '@/lib/api-auth'
+import { getGarminAccountForAuthUser, revokeGarminConnection } from '@/lib/server/garmin-oauth-store'
 
 async function handleDisconnect(req: ApiRequest) {
   try {
-    const { userId } = await req.json()
-    if (!userId || typeof userId !== 'number' || userId <= 0) {
+    const auth = await requireApiUser(req)
+    if (auth.response) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Valid userId is required',
+          error: 'Sign in to disconnect Garmin.',
+          code: 'AUTH_REQUIRED',
         },
-        { status: 400 }
+        { status: 401 }
       )
     }
 
-    const authUserId = req.headers.get('x-user-id')
-    if (authUserId && Number.parseInt(authUserId, 10) !== userId) {
+    // The connection comes from the signed-in account. A `userId` in the body is
+    // the browser's local id, which differs from the Garmin key, so it is ignored.
+    const account = await getGarminAccountForAuthUser(auth.user.id)
+    if (!account?.hasConnection) {
       return NextResponse.json(
         {
           success: false,
-          error: 'User mismatch',
+          error: 'No Garmin connection is linked to your account.',
         },
-        { status: 403 }
+        { status: 404 }
       )
     }
 
-    const result = await revokeGarminConnection(userId)
+    // An account can have several rows (one per local id it connected from before
+    // the key came from the session). A failed revoke throws, so success is never
+    // reported while one of them is still active.
+    const results = []
+    for (const userId of account.activeConnectionUserIds) {
+      results.push(await revokeGarminConnection(userId))
+    }
     return NextResponse.json({
       success: true,
-      revokedUpstream: result.revokedUpstream,
-      hadStoredTokens: result.hadStoredTokens,
+      revokedUpstream: results.length > 0 && results.every((result) => result.revokedUpstream),
+      hadStoredTokens: results.some((result) => result.hadStoredTokens),
     })
   } catch (error) {
     logger.error('Garmin disconnect error:', error)

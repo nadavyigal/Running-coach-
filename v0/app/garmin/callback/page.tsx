@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { db, type WearableDevice } from "@/lib/db"
+import { getCurrentUser } from "@/lib/dbUtils"
 import { trackAnalyticsEvent } from "@/lib/analytics"
 import { hasSeenGarminFirstAha } from "@/lib/garminFirstAhaStorage"
 import { buildGarminNativeRelayUrl, openGarminNativeRelay } from "@/lib/garmin/oauth-return"
@@ -77,6 +78,14 @@ function GarminCallbackContent() {
       }
 
       try {
+        // `data.userId` below is the server's Garmin key for the account. This browser
+        // keys devices and first-aha by its local user, which is a different id. Resolve
+        // it before the code is spent so a failure here never ends in a false success.
+        const localUserId = (await getCurrentUser())?.id
+        if (localUserId == null) {
+          throw new Error("Could not load your RunSmart profile on this device. Reload and reconnect Garmin.")
+        }
+
         const response = await fetch("/api/devices/garmin/callback", {
           method: "POST",
           headers: {
@@ -91,8 +100,9 @@ function GarminCallbackContent() {
           throw new Error(data?.error || "Garmin callback failed")
         }
 
-        if (data.device && typeof data.userId === "number") {
-          const { userId, device } = data as { userId: number; device: Record<string, unknown> }
+        if (data.device) {
+          const userId = localUserId
+          const device = data.device as Record<string, unknown>
           const now = new Date()
           const model = asString(device.model)
           const normalizedDevice: Omit<WearableDevice, "id"> = {
@@ -131,9 +141,8 @@ function GarminCallbackContent() {
         setMessage("Garmin connected. Redirecting...")
 
         setTimeout(() => {
-          const callbackUserId = typeof data.userId === "number" ? data.userId : null
           const destination =
-            callbackUserId != null && hasSeenGarminFirstAha(callbackUserId)
+            hasSeenGarminFirstAha(localUserId)
               ? "/?screen=profile"
               : "/garmin/first-aha"
           router.replace(destination)
