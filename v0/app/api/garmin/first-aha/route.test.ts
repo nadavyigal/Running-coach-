@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getUserMock = vi.hoisted(() => vi.fn())
 const getGarminOAuthStateMock = vi.hoisted(() => vi.fn())
+const getGarminAccountForAuthUserMock = vi.hoisted(() => vi.fn())
 const generateGarminFirstAhaMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -11,8 +12,13 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 vi.mock('@/lib/server/garmin-oauth-store', () => ({
+  getGarminAccountForAuthUser: getGarminAccountForAuthUserMock,
   getGarminOAuthState: getGarminOAuthStateMock,
 }))
+
+// auth-1 connected for the first time: its Garmin key is derived from its profile,
+// not the local Dexie id 1 that the browser sends.
+const ACCOUNT_KEY = 987654321
 
 vi.mock('@/lib/server/garmin-first-aha-service', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/server/garmin-first-aha-service')>()
@@ -29,6 +35,12 @@ async function loadRoute() {
 describe('GET /api/garmin/first-aha', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    getGarminAccountForAuthUserMock.mockResolvedValue({
+      userId: ACCOUNT_KEY,
+      profileId: '3f2b8c1e-9d4a-4e7b-8a6c-1b2d3e4f5a6b',
+      hasConnection: true,
+      activeConnectionUserIds: [ACCOUNT_KEY],
+    })
   })
 
   it('rejects unauthenticated users', async () => {
@@ -83,34 +95,58 @@ describe('GET /api/garmin/first-aha', () => {
     expect(body.recommendedChallenge.id).toBe('start-running')
   })
 
-  it('rejects a mismatched authUserId', async () => {
+  it('after a first connect, reads the account connection, not the local id the browser sends', async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: { id: 'auth-1' } }, error: null })
-    getGarminOAuthStateMock.mockResolvedValueOnce({ authUserId: 'someone-else', profileId: 10 })
+    getGarminOAuthStateMock.mockImplementation(async (key: number) =>
+      key === ACCOUNT_KEY ? { authUserId: 'auth-1', profileId: 'p' } : null
+    )
+    generateGarminFirstAhaMock.mockResolvedValueOnce({ status: 'partial' })
 
     const { GET } = await loadRoute()
     const res = await GET(
-      new Request('http://localhost/api/garmin/first-aha?userId=1', {
-        headers: { 'x-user-id': '1' },
-      })
+      new Request('http://localhost/api/garmin/first-aha?userId=1', { headers: { 'x-user-id': '1' } })
     )
 
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(200)
+    expect(getGarminAccountForAuthUserMock).toHaveBeenCalledWith('auth-1')
+    expect(getGarminOAuthStateMock).toHaveBeenCalledWith(ACCOUNT_KEY)
+    expect(getGarminOAuthStateMock).not.toHaveBeenCalledWith(1)
+    expect(generateGarminFirstAhaMock).toHaveBeenCalledWith(ACCOUNT_KEY, expect.anything())
+  })
+
+  it('never reads another account\'s connection when the local id collides with its key', async () => {
+    // Key 1 belongs to someone else; auth-1 has no connection of its own.
+    getUserMock.mockResolvedValueOnce({ data: { user: { id: 'auth-1' } }, error: null })
+    getGarminAccountForAuthUserMock.mockResolvedValueOnce({
+      userId: ACCOUNT_KEY,
+      profileId: 'p',
+      hasConnection: false,
+      activeConnectionUserIds: [],
+    })
+    getGarminOAuthStateMock.mockResolvedValue({ authUserId: 'someone-else', profileId: 'other' })
+
+    const { GET } = await loadRoute()
+    const res = await GET(
+      new Request('http://localhost/api/garmin/first-aha?userId=1', { headers: { 'x-user-id': '1' } })
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(404)
+    expect(body.status).toBe('error')
+    expect(getGarminOAuthStateMock).not.toHaveBeenCalled()
     expect(generateGarminFirstAhaMock).not.toHaveBeenCalled()
   })
 
-  it('rejects when the connection has no owner recorded, instead of allowing any authenticated user through', async () => {
+  it('serves an older connection with no auth_user_id that the account lookup matched by profile', async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: { id: 'auth-1' } }, error: null })
-    getGarminOAuthStateMock.mockResolvedValueOnce({ authUserId: null, profileId: 10 })
+    getGarminOAuthStateMock.mockResolvedValueOnce({ authUserId: null, profileId: 'p' })
+    generateGarminFirstAhaMock.mockResolvedValueOnce({ status: 'partial' })
 
     const { GET } = await loadRoute()
-    const res = await GET(
-      new Request('http://localhost/api/garmin/first-aha?userId=1', {
-        headers: { 'x-user-id': '1' },
-      })
-    )
+    const res = await GET(new Request('http://localhost/api/garmin/first-aha'))
 
-    expect(res.status).toBe(403)
-    expect(generateGarminFirstAhaMock).not.toHaveBeenCalled()
+    expect(res.status).toBe(200)
+    expect(generateGarminFirstAhaMock).toHaveBeenCalledWith(ACCOUNT_KEY, expect.anything())
   })
 
   it('returns the rich unavailable fallback (not a bare error) when no Garmin connection exists', async () => {

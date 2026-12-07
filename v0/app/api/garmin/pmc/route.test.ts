@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const rows = vi.hoisted(() => ({ value: [] as Array<Record<string, unknown>> }))
+const eqCalls = vi.hoisted(() => [] as Array<[string, unknown]>)
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -9,7 +10,10 @@ vi.mock('@/lib/supabase/server', () => ({
     from: () => {
       const builder = {
         select: () => builder,
-        eq: () => builder,
+        eq: (column: string, value: unknown) => {
+          eqCalls.push([column, value])
+          return builder
+        },
         gte: () => builder,
         order: async () => ({ data: rows.value, error: null }),
       }
@@ -56,5 +60,16 @@ describe('/api/garmin/pmc', () => {
     const body = await res.json()
 
     expect(body.points).toEqual([])
+  })
+
+  it('reads the signed-in account\'s activities and ignores the local userId', async () => {
+    rows.value = []
+    eqCalls.length = 0
+    const { GET } = await import('./route')
+
+    const res = await GET(new NextRequest('http://localhost/api/garmin/pmc?userId=1&days=30'))
+
+    expect(res.status).toBe(200)
+    expect(eqCalls).toEqual([['auth_user_id', 'auth-user-1']])
   })
 })
