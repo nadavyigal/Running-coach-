@@ -25,6 +25,15 @@ Blockers: Old device-id backups unreachable by design; founder decides cleanup. 
 Last Validation: full web vitest 197 files/1585 tests pass; type-check 0; eslint 0 errors.
 Last Updated: 2026-12-02
 
+# 2026-12-07: Clear new npm audit failures (dompurify bump, tar and glob allowlist)
+
+Current Phase: CI repair; branch cursor/audit-tar-dompurify from main.
+Active Story: quality-gates and security-scan fail on main from 6 new advisories. dompurify (ships via isomorphic-dompurify): override raised to >=3.5.0, lockfile 3.4.17 to 3.5.1. tar: 3 new ids allowlisted with the existing node-tar reason (founder kept the allowlist over tar 8 when closing #203). glob GHSA-c6wh: allowlisted, dev-only under eslint's rimraf 3 on glob 7.
+Next Recommended Story: Founder OK on the dependency change and merge. Then merge main into #206 and confirm Run tests and Build pass.
+Blockers: Founder OK. No install was run; lockfile changed with --package-lock-only.
+Last Validation: npm audit --package-lock-only: 8 advisories left (7 moderate, 1 high), all on the .audit-ci.jsonc allowlist.
+Last Updated: 2026-12-07
+
 # 2026-12-06: #194 workout sync spec, main merged in (docs only)
 
 Current Phase: Analytics program Stage 1; #194 conflicts with main resolved on cursor/workout-sync-spec-194.
