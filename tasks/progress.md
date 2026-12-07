@@ -1,3 +1,11 @@
+# 2026-12-07: Two node-tar advisories under the existing dev-only audit exception
+
+Current Phase: Restore the web CI audit gate.
+Active Story: Add GHSA-343g-5v7x-x325 and GHSA-5qxq-cgm8-6j7r to the existing @capacitor/cli node-tar exception. The lockfile marks both @capacitor/cli and tar as development dependencies.
+Next Recommended Story: Verify GitHub CI, then merge on existing founder approval and refresh #209, #211 and #212 from main.
+Last Validation: npm audit --package-lock-only returned no advisory IDs outside the configured allowlist. No dependency versions or lockfile changed. The exact audit-ci command passed locally. GitHub refused to cancel the earlier run, so this progress update triggers CI on a new head.
+Last Updated: 2026-12-07
+
 # 2026-12-07: Challenge progress reads only the signed-in account (security fix)
 
 Current Phase: Security fix; branch cursor/challenge-progress-auth from main.
