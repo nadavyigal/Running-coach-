@@ -30,7 +30,11 @@
 -- Status text instead of raise for these four: the sheet shows a different line
 -- for each and none is a bug. Bad input still raises (invalid_workout 22023 via
 -- coach_workout_fields_check, the same list as the workouts.type CHECK) and a
--- signed-out call raises 42501, like every other write RPC.
+-- signed-out call raises 42501, like every other write RPC. A day before the
+-- runner's today raises workout_not_editable (P0001), the same rule and the same
+-- today as coach_create_workout (coach_athlete_today: notification time zone,
+-- then the plan's created_in_timezone, then UTC); the sheet only offers today or
+-- later.
 --
 -- Security definer, like athlete_change_coach_workout and
 -- athlete_replace_training_plan (M6b): the owner check is explicit (not_owner),
@@ -95,7 +99,7 @@ begin
 
   -- Lock 2. Locked without the is_active filter so a deactivation that committed
   -- while we waited is read back here, not skipped.
-  select p.id, p.is_active, p.start_date, p.auth_user_id, p.profile_id into v_plan
+  select p.id, p.is_active, p.start_date, p.auth_user_id, p.profile_id, p.created_in_timezone into v_plan
   from public.plans p
   where p.id = p_plan_id
   for share of p;
@@ -106,6 +110,9 @@ begin
   -- user's profile_id makes the expression null, which NOT would let through.
   if (v_plan.auth_user_id = v_uid or (v_plan.auth_user_id is null and v_plan.profile_id = v_uid)) is not true then
     return 'not_owner';
+  end if;
+  if p_date < public.coach_athlete_today(v_uid, v_plan.created_in_timezone) then
+    raise exception 'workout_not_editable' using errcode = 'P0001';
   end if;
 
   -- Lock 4 (key 61): one writer per plan-day, shared with the coach RPCs.
