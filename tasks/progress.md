@@ -1,3 +1,12 @@
+# 2026-12-07: Mirror 20261207120000_athlete_add_own_workout (not applied)
+
+Current Phase: Migration mirror; branch cursor/mirror-athlete-add-own-workout from main.
+Active Story: Web twin of iOS #297. Migration and docs/migration-ledger.md byte-identical to iOS commit b7a7453. Rollback and SQL tests stay in the iOS repo.
+Next Recommended Story: Founder yes to merge after iOS #297. Apply order: Batch C (applied 2026-12-02), then this function, on its own founder yes.
+Blockers: Founder decision. Not applied anywhere. No web code change.
+Last Validation: iOS scripts/check-migration-drift.sh on this worktree: 34 files, 1 drifted (20261203120000_coach_get_athletes_workouts_v2.sql, already missing from web main; the ledger says it needs its own PR).
+Last Updated: 2026-12-07
+
 # 2026-12-07: Clear new npm audit failures (dompurify bump, tar and glob allowlist)
 
 Current Phase: CI repair; branch cursor/audit-tar-dompurify from main.
