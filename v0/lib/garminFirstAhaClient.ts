@@ -82,18 +82,15 @@ export async function acceptGarminFirstAhaPlan(params: {
 }
 
 export async function startGarminFirstAhaChallenge(params: {
-  userId: number
   challengeSlug: string
 }): Promise<void> {
   const response = await fetch('/api/challenges', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-user-id': String(params.userId),
     },
     credentials: 'include',
     body: JSON.stringify({
-      userId: params.userId,
       slug: params.challengeSlug,
     }),
   })

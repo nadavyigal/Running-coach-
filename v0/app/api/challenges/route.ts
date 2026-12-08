@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { NextResponse } from 'next/server'
 
 import { CHALLENGE_TEMPLATES } from '@/lib/challengeTemplates'
@@ -19,30 +21,18 @@ type ChallengeEnrollmentRow = {
   challenge_id: string
 }
 
-function parseUserId(req: Request, body?: Record<string, unknown>): number | null {
-  const fromHeader = req.headers.get('x-user-id')?.trim() ?? ''
-  if (fromHeader.length > 0) {
-    const parsed = Number.parseInt(fromHeader, 10)
-    if (Number.isFinite(parsed) && parsed > 0) return parsed
-  }
+type OwnEnrollmentRow = {
+  challenge_id: string
+  started_at: string
+  completed_at: string | null
+  progress: unknown
+}
 
-  const fromQuery = new URL(req.url).searchParams.get('userId')?.trim() ?? ''
-  if (fromQuery.length > 0) {
-    const parsed = Number.parseInt(fromQuery, 10)
-    if (Number.isFinite(parsed) && parsed > 0) return parsed
-  }
+const OWN_ENROLLMENT_COLUMNS = 'challenge_id,started_at,completed_at,progress'
 
-  const rawFromBody = body?.userId
-  if (typeof rawFromBody === 'number' && Number.isFinite(rawFromBody) && rawFromBody > 0) {
-    return Math.round(rawFromBody)
-  }
-
-  if (typeof rawFromBody === 'string' && rawFromBody.trim().length > 0) {
-    const parsed = Number.parseInt(rawFromBody, 10)
-    if (Number.isFinite(parsed) && parsed > 0) return parsed
-  }
-
-  return null
+// challenge_enrollments.user_id is a bigint; new rows get a stable 52-bit key from the account id.
+function enrollmentUserIdFromAuthUserId(authUserId: string): number {
+  return Number.parseInt(createHash('sha256').update(authUserId).digest('hex').slice(0, 13), 16) + 1
 }
 
 function toSeedPayload() {
@@ -112,6 +102,23 @@ async function resolveAuthUserId(): Promise<string | null> {
   }
 }
 
+async function loadOwnEnrollment(authUserId: string, challengeId: string): Promise<OwnEnrollmentRow | null> {
+  const response = await createAdminClient()
+    .from('challenge_enrollments')
+    .select(OWN_ENROLLMENT_COLUMNS)
+    .eq('auth_user_id', authUserId)
+    .eq('challenge_id', challengeId)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (response.error) {
+    throw new Error(`Failed to load challenge enrollment: ${response.error.message}`)
+  }
+
+  return (response.data as OwnEnrollmentRow | null) ?? null
+}
+
 async function resolveChallengeBySelector(input: {
   challengeId?: string | null
   slug?: string | null
@@ -179,18 +186,19 @@ async function resolveChallengeBySelector(input: {
   return inserted.data as ChallengeRow
 }
 
-export async function GET(req: Request) {
-  const userId = parseUserId(req)
+export async function GET() {
+  const authUserId = await resolveAuthUserId()
+  if (!authUserId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
 
   try {
     const [challenges, enrollments] = await Promise.all([
       fetchOrSeedChallenges(),
-      userId
-        ? createAdminClient()
-            .from('challenge_enrollments')
-            .select('challenge_id')
-            .eq('user_id', userId)
-        : Promise.resolve({ data: [], error: null }),
+      createAdminClient()
+        .from('challenge_enrollments')
+        .select('challenge_id')
+        .eq('auth_user_id', authUserId),
     ])
 
     if (enrollments.error) {
@@ -224,13 +232,12 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const body = await parseBody(req)
-  const userId = parseUserId(req, body)
-
-  if (!userId) {
-    return NextResponse.json({ error: 'Valid userId is required' }, { status: 400 })
+  const authUserId = await resolveAuthUserId()
+  if (!authUserId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  const body = await parseBody(req)
   const challengeId = typeof body.challengeId === 'string' ? body.challengeId.trim() : ''
   const slug = typeof body.slug === 'string' ? body.slug.trim() : ''
 
@@ -257,30 +264,35 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Challenge not found' }, { status: 404 })
     }
 
-    const authUserId = await resolveAuthUserId()
+    const existing = await loadOwnEnrollment(authUserId, challenge.id)
 
-    const upserted = await createAdminClient()
-      .from('challenge_enrollments')
-      .upsert(
-        {
-          user_id: userId,
-          auth_user_id: authUserId,
-          challenge_id: challenge.id,
-          started_at: startedAtDate,
-          progress: {
-            completedDays: [],
-            completionSource: {},
-          },
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id,challenge_id', ignoreDuplicates: true }
-      )
-      .select('challenge_id,started_at,completed_at,progress')
-      .single()
+    const upserted = existing
+      ? { data: existing, error: null }
+      : await createAdminClient()
+          .from('challenge_enrollments')
+          .upsert(
+            {
+              user_id: enrollmentUserIdFromAuthUserId(authUserId),
+              auth_user_id: authUserId,
+              challenge_id: challenge.id,
+              started_at: startedAtDate,
+              progress: {
+                completedDays: [],
+                completionSource: {},
+              },
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id,challenge_id', ignoreDuplicates: true }
+          )
+          .select(OWN_ENROLLMENT_COLUMNS)
+          .maybeSingle()
 
     if (upserted.error) {
       throw new Error(`Failed to join challenge: ${upserted.error.message}`)
     }
+
+    // A concurrent join for the same account can win the insert; return that row.
+    const enrollment = upserted.data ?? (await loadOwnEnrollment(authUserId, challenge.id))
 
     return NextResponse.json(
       {
@@ -292,9 +304,9 @@ export async function POST(req: Request) {
           description: challenge.description,
           durationDays: challenge.duration_days,
         },
-        enrollment: upserted.data,
+        enrollment,
       },
-      { status: 201 }
+      { status: existing ? 200 : 201 }
     )
   } catch (error) {
     return NextResponse.json(
