@@ -1,3 +1,12 @@
+# 2026-12-07: #209 re-mirrored after the iOS #297 Codex fix (past day refused)
+
+Current Phase: Migration mirror; branch cursor/mirror-athlete-add-own-workout.
+Active Story: iOS #297 Codex Tier 2 P2: athlete_add_own_workout now raises workout_not_editable for a day before the runner's today (coach_athlete_today, same rule as coach_create_workout). Migration and docs/migration-ledger.md copied from iOS 34e42be, byte-identical; the ledger row now says mirrored in Running-coach #209 in both repos. Merged origin/main (b5c7842, #206 and #210); only tasks/progress.md conflicted, kept main and prepended this branch's entry.
+Next Recommended Story: Founder yes to merge after iOS #297. Apply order: Batch C (applied 2026-12-02), then this function, on its own founder yes.
+Blockers: Founder decision. Not applied anywhere. No web code change.
+Last Validation: iOS scripts/check-migration-drift.sh on this worktree: 34 files, 1 drifted (20261203120000_coach_get_athletes_workouts_v2.sql, not mirrored on purpose).
+Last Updated: 2026-12-07
+
 # 2026-12-07: Refresh web PR #207 after the tar audit fix
 
 Current Phase: Re-run GitHub checks against the current main branch.
