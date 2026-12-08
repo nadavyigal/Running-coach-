@@ -165,7 +165,6 @@ export function GarminFirstAhaScreen() {
     setIsStartingChallenge(true)
     try {
       await startGarminFirstAhaChallenge({
-        userId,
         challengeSlug: result.recommendedChallenge.id,
       })
       markGarminFirstAhaSeen(userId)

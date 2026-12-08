@@ -44,11 +44,7 @@ export default function ChallengesPage() {
     setError(null)
 
     try {
-      const response = await fetch(`/api/challenges?userId=${encodeURIComponent(String(userId))}`, {
-        headers: {
-          'x-user-id': String(userId),
-        },
-      })
+      const response = await fetch('/api/challenges')
 
       if (!response.ok) {
         throw new Error('Failed to load challenges')
@@ -113,10 +109,8 @@ export default function ChallengesPage() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-user-id': String(userId),
           },
           body: JSON.stringify({
-            userId,
             challengeId: challenge.id,
           }),
         })

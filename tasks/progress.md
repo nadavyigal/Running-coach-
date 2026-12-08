@@ -1,10 +1,3 @@
-# 2026-12-07: Refresh web PR #211 after the tar audit fix
-
-Current Phase: Re-run GitHub checks against the current main branch.
-Active Story: Merged main with the two dev-only tar advisory exceptions. Preserved the main and PR progress entries.
-Last Validation: Merge conflict limited to the progress log. GitHub checks pending.
-Last Updated: 2026-12-07
-
 # 2026-12-07: #211 reworked to the simpler backup rules (founder decision)
 
 Current Phase: API hardening; #211 (cursor/user-memory-account-backup) reworked, origin/main merged in (progress.md conflict only, both entries kept).
@@ -14,23 +7,56 @@ Blockers: Founder decisions. No migration.
 Last Validation: vitest full suite (10 shards) 1,698 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
 Last Updated: 2026-12-07
 
-# 2026-12-07: #211 review fixes (bind race, stale base, restore gaps, legacy claim proof)
+# 2026-12-07: Challenges list and join use only the signed-in account (security fix)
 
-Current Phase: API hardening; review round 1 on #211 (cursor/user-memory-account-backup).
-Active Story: Binds run one at a time and a superseded bind stops before its next local write; the owner is marked "binding" only while local data is cleared or replaced, so an interrupted bind is cleared next time. Same-account shortcut needs a base and a local user; a claim with no local data restores the claimed backup; clearing local data replaces the signed-out key. Upload base read before the snapshot; a 409 BACKUP_NOT_RESTORED clears the base and DataContext binds again (restores the newer backup; local edits since the last upload are lost). Failed bind retried on "online" and every 30s. GET and POST check the owner header. Startup run sync stops once the local data changes owner. Legacy claim also needs SHA-256 of the local user id and createdAt matching the legacy snapshot; device id no longer logged in migrate-device-data. Codex round 2: a signed-out browser with an empty local DB restores its signed-out backup; DataContext drops the previous account's plan, goals and runs when a bind leaves no local user.
-Next Recommended Story: Founder decision on sign-out for tables the backup does not cover (options on the #211 thread); founder OK to merge origin/main into the branch (tasks/progress.md conflict only; CI does not start while #211 conflicts); founder yes to merge.
-Blockers: Founder decisions. No migration.
-Last Validation: vitest full suite (10 shards) 1,656 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Current Phase: Security fix; branch cursor/challenges-list-auth from main (follow-up to #210).
+Active Story: /api/challenges GET and POST trusted a client userId, so anyone could see which challenges a runner joined and create enrollments without signing in. Now both return 401 when signed out before any read; GET marks joined from rows with the session auth_user_id; POST writes auth_user_id from the session and a user_id derived from the account id (sha256, 52 bits), returns the existing row (200) when the account already joined; client userId ignored. Challenges page and the Garmin first-aha join no longer send userId. No migration.
+Next Recommended Story: Founder yes and merge (#210 already on main).
+Blockers: Founder decision. Signed-out runners now get an error on the challenges page; enrollments with null auth_user_id are not shown.
+Last Validation: challengesJoin 7/7 (the 6 ownership tests fail on the old route; one joins then loads progress through the #210 route); full Vitest 10 shards on main-merged branch 1679 passed, 5 skipped; tsc and lint exit 0. Local node_modules from a worktree whose lockfile differs by a few patch versions; CI runs npm ci.
 Last Updated: 2026-12-07
 
-# 2026-12-07: User-memory backups bound to the signed-in account (split from #206)
+# 2026-12-07: #209 re-mirrored after the iOS #297 Codex fix (past day refused)
 
-Current Phase: API hardening; backup ownership moved out of #206 (founder Q1). Branch cursor/user-memory-account-backup from main.
-Active Story: Reapplied c4d8e190 (row key from the session or a signed-out key hash). Added: local data records its owning account; DataContext binds it (claim, restore or clear) before reading and allows uploads only after; uploads carry the owner and the route returns 409 on mismatch; an in-flight sync is dropped on account change; an account backup is created only by a browser that saw none and replaced only when its base matches updated_at (409 otherwise); POST sign-in claim moves the signed-out backup, or once per browser the legacy raw device-id backup (founder Q2), into an empty account row by renaming its key. No migration.
-Next Recommended Story: Reviews on the new PR; founder yes to merge. Known: signing out clears local data on the browser (restorable from the account); a signed-out backup is left in place when the account already has one.
-Blockers: Founder yes.
-Last Validation: vitest full suite (10 shards) 1,633 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Current Phase: Migration mirror; branch cursor/mirror-athlete-add-own-workout.
+Active Story: iOS #297 Codex Tier 2 P2: athlete_add_own_workout now raises workout_not_editable for a day before the runner's today (coach_athlete_today, same rule as coach_create_workout). Migration and docs/migration-ledger.md copied from iOS 34e42be, byte-identical; the ledger row now says mirrored in Running-coach #209 in both repos. Merged origin/main (b5c7842, #206 and #210); only tasks/progress.md conflicted, kept main and prepended this branch's entry.
+Next Recommended Story: Founder yes to merge after iOS #297. Apply order: Batch C (applied 2026-12-02), then this function, on its own founder yes.
+Blockers: Founder decision. Not applied anywhere. No web code change.
+Last Validation: iOS scripts/check-migration-drift.sh on this worktree: 34 files, 1 drifted (20261203120000_coach_get_athletes_workouts_v2.sql, not mirrored on purpose).
 Last Updated: 2026-12-07
+
+# 2026-12-07: Refresh web PR #207 after the tar audit fix
+
+Current Phase: Re-run GitHub checks against the current main branch.
+Active Story: Merged main with the two dev-only tar advisory exceptions. Preserved the main and PR progress entries.
+Last Validation: Merge conflict limited to the progress log. GitHub checks pending.
+Last Updated: 2026-12-07
+
+# 2026-12-07: Garmin pause record refreshed for PR #207
+
+Current Phase: Record the existing production pause in source control.
+Active Story: Merged main into PR #207; kept earlier log entries. Live read-only verification found the migration history version and no garmin-worker-drain job.
+Next Recommended Story: Merge the record when GitHub checks pass and all review threads are resolved.
+Last Validation: SQL file unchanged. No runtime changes or migration execution.
+Last Updated: 2026-12-07
+
+# 2026-12-06: #174 superseded by cursor/garmin-worker-174 (main merged, ledger row added)
+
+Current Phase: Garmin worker record file; main merged in, progress log conflict resolved with main's entries first.
+Active Story: Web mirror of iOS #243 (now iOS #291). Adds the same migration-ledger row so both ledgers stay identical.
+Next Recommended Story: Founder yes to merge; `supabase migration repair --status applied 20261122180000` stays Nadav's call.
+Blockers: Do not apply; production already unscheduled the job by hand on 2026-12-01.
+Last Validation: docs and SQL only; ledger row byte-identical to iOS #291.
+Last Updated: 2026-12-06
+
+# 2026-12-02: Pause garmin-worker-drain migration as a record (#174, mirror of iOS #243)
+
+Current Phase: Garmin worker paused in production by hand on 2026-12-01 ~16:15 Israel time; #174 keeps the file as a record.
+Active Story: #174 rebased on main; migration guards pg_cron with to_regclass; byte-identical with iOS #243.
+Next Recommended Story: #191 user-memory auth fix, then the Vercel running-coach Supabase key fix.
+Blockers: Do not apply; prod already unscheduled. Timestamp 20261122180000 is older than applied 20261126140919.
+Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op; old file failed without pg_cron.
+Last Updated: 2026-12-02
 
 # 2026-12-07: Two node-tar advisories under the existing dev-only audit exception
 

@@ -4,7 +4,7 @@ test('browse challenges, join one, and view progress', async ({ page }) => {
   let joined = false
   let completedToday = false
 
-  await page.route('**/api/challenges?**', async (route) => {
+  await page.route('**/api/challenges', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -24,6 +24,10 @@ test('browse challenges, join one, and view progress', async ({ page }) => {
   })
 
   await page.route('**/api/challenges', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.fallback()
+      return
+    }
     joined = true
     await route.fulfill({
       status: 201,
