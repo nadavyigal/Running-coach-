@@ -1,3 +1,36 @@
+# 2026-12-07: Refresh web PR #207 after the tar audit fix
+
+Current Phase: Re-run GitHub checks against the current main branch.
+Active Story: Merged main with the two dev-only tar advisory exceptions. Preserved the main and PR progress entries.
+Last Validation: Merge conflict limited to the progress log. GitHub checks pending.
+Last Updated: 2026-12-07
+
+# 2026-12-07: Garmin pause record refreshed for PR #207
+
+Current Phase: Record the existing production pause in source control.
+Active Story: Merged main into PR #207; kept earlier log entries. Live read-only verification found the migration history version and no garmin-worker-drain job.
+Next Recommended Story: Merge the record when GitHub checks pass and all review threads are resolved.
+Last Validation: SQL file unchanged. No runtime changes or migration execution.
+Last Updated: 2026-12-07
+
+# 2026-12-06: #174 superseded by cursor/garmin-worker-174 (main merged, ledger row added)
+
+Current Phase: Garmin worker record file; main merged in, progress log conflict resolved with main's entries first.
+Active Story: Web mirror of iOS #243 (now iOS #291). Adds the same migration-ledger row so both ledgers stay identical.
+Next Recommended Story: Founder yes to merge; `supabase migration repair --status applied 20261122180000` stays Nadav's call.
+Blockers: Do not apply; production already unscheduled the job by hand on 2026-12-01.
+Last Validation: docs and SQL only; ledger row byte-identical to iOS #291.
+Last Updated: 2026-12-06
+
+# 2026-12-02: Pause garmin-worker-drain migration as a record (#174, mirror of iOS #243)
+
+Current Phase: Garmin worker paused in production by hand on 2026-12-01 ~16:15 Israel time; #174 keeps the file as a record.
+Active Story: #174 rebased on main; migration guards pg_cron with to_regclass; byte-identical with iOS #243.
+Next Recommended Story: #191 user-memory auth fix, then the Vercel running-coach Supabase key fix.
+Blockers: Do not apply; prod already unscheduled. Timestamp 20261122180000 is older than applied 20261126140919.
+Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op; old file failed without pg_cron.
+Last Updated: 2026-12-02
+
 # 2026-12-07: Two node-tar advisories under the existing dev-only audit exception
 
 Current Phase: Restore the web CI audit gate.
