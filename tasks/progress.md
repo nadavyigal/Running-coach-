@@ -1,3 +1,12 @@
+# 2026-12-08: Ledger mirror for athlete_add_own_workout (docs only)
+
+Current Phase: Phase 4 device re-test on build 54; ledger housekeeping.
+Active Story: #215 mirrors iOS #302: migration 20261207120000 marked applied to production 2026-12-08. No SQL.
+Next Recommended Story: Founder device pass on build 54, then web #211 review threads.
+Blockers: Founder yes to merge #215.
+Last Validation: Read-only prod check 2026-12-08: function exists, args match ledger, anon cannot execute.
+Last Updated: 2026-12-08
+
 # 2026-12-07: Challenges list and join use only the signed-in account (security fix)
 
 Current Phase: Security fix; branch cursor/challenges-list-auth from main (follow-up to #210).
