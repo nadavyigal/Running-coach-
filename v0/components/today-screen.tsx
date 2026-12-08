@@ -1639,7 +1639,7 @@ export function TodayScreen() {
                             variant="outline"
                             onClick={async () => {
                               try {
-                                await signOut()
+                                if (!(await signOut())) return
                                 if (authStorageKey) {
                                   localStorage.removeItem(authStorageKey)
                                 }

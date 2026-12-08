@@ -1,14 +1,12 @@
 'use client'
 
-import { getDeviceId } from '@/lib/userMemory'
-import { createClient } from '@/lib/supabase/client'
 import { performInitialSync, hasCompletedInitialSync } from '@/lib/sync/initial-sync'
 import { logger } from '@/lib/logger'
 import { trackAuthEvent } from '@/lib/analytics'
 
 /**
- * Links device_id users to authenticated accounts and performs initial data sync
- * This is called after successful signup/login to migrate existing local data
+ * Performs the initial data sync after signup/login to migrate existing local data.
+ * Old device-id backups in user_memory_snapshots are left untouched.
  */
 export async function linkDeviceToUser(profileId: string): Promise<void> {
   logger.info('[Migration] Starting device migration for profile:', profileId)
@@ -20,32 +18,6 @@ export async function linkDeviceToUser(profileId: string): Promise<void> {
   }
 
   try {
-    const deviceId = getDeviceId()
-    if (!deviceId) {
-      logger.warn('[Migration] No device ID found, skipping device linking')
-      // Still perform initial sync even without device_id
-      await performInitialSync(profileId)
-      markMigrationComplete(profileId)
-      return
-    }
-
-    const supabase = createClient()
-
-    // Link device_id to authenticated user in user_memory_snapshots
-    logger.info('[Migration] Linking device_id to profile:', deviceId)
-
-    const { error: updateError } = await supabase
-      .from('user_memory_snapshots')
-      .update({ user_id: profileId })
-      .eq('device_id', deviceId)
-
-    if (updateError) {
-      logger.warn('[Migration] Failed to link device_id to profile:', updateError)
-      // Continue with sync even if device linking fails
-    } else {
-      logger.info('[Migration] Successfully linked device_id to profile')
-    }
-
     // Perform initial sync of all local data if not already done
     if (!hasCompletedInitialSync()) {
       logger.info('[Migration] Performing initial sync of local data')

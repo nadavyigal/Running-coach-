@@ -1,3 +1,12 @@
+# 2026-12-07: #211 reworked to the simpler backup rules (founder decision)
+
+Current Phase: API hardening; #211 (cursor/user-memory-account-backup) reworked, origin/main merged in (progress.md conflict only, both entries kept).
+Active Story: Backups only for a signed-in account: GET and PUT need the session and an owner header equal to it (409 otherwise); row key from the session only. Removed: signed-out backups and key, sign-in claim (POST), legacy device-id claim and its proof, upload base and rebind, restoreUserMemory and getDeviceId. migrate-device-data no longer updates old device-id rows. Kept: owner binding, serialized binds with staleness checks, in-flight sync dropped on switch, previous account cleared before a new one is bound, bind retry, startup run sync guard, context reset. Two browsers on one account: last upload wins.
+Next Recommended Story: Founder decision on sign-out for tables the backup does not cover (options A/B/C on the #211 thread, recommendation C); founder yes to merge.
+Blockers: Founder decisions. No migration.
+Last Validation: vitest full suite (10 shards) 1,698 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
+
 # 2026-12-07: Challenges list and join use only the signed-in account (security fix)
 
 Current Phase: Security fix; branch cursor/challenges-list-auth from main (follow-up to #210).
