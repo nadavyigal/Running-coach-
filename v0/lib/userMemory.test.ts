@@ -20,7 +20,7 @@ vi.mock('@/lib/db', () => ({
 }))
 vi.mock('@/lib/dbUtils', () => ({ dbUtils: { getActivePlan: async () => null, clearDatabase } }))
 
-import { bindLocalDataToAccount, getLocalDataOwner, syncUserMemory } from './userMemory'
+import { bindLocalDataToAccount, captureLocalDataGuard, getLocalDataOwner, syncUserMemory, writeForCurrentLocalData } from './userMemory'
 
 const ACCOUNT_A = '00000000-0000-4000-8000-00000000000a'
 const ACCOUNT_B = '00000000-0000-4000-8000-00000000000b'
@@ -167,6 +167,34 @@ describe('user memory backup bound to the signed-in account', () => {
 
     expect(calls).toHaveLength(2)
     expect(JSON.stringify(calls)).not.toContain(LEGACY_DEVICE_ID)
+  })
+
+  it('waits for an in-flight guarded write before clearing the account data', async () => {
+    stubServer({ GET: { snapshot: null } })
+    await bindLocalDataToAccount(ACCOUNT_A)
+    const events: string[] = []
+    clearDatabase.mockImplementationOnce(async () => { events.push('clear') })
+
+    let beginWrite: () => void = () => undefined
+    let finishWrite: () => void = () => undefined
+    const started = new Promise<void>((resolve) => { beginWrite = resolve })
+    const writing = new Promise<void>((resolve) => { finishWrite = resolve })
+    const write = writeForCurrentLocalData(captureLocalDataGuard(), async () => {
+      beginWrite()
+      await writing
+      events.push('write committed')
+    })
+
+    await started
+    const switchAccount = bindLocalDataToAccount(ACCOUNT_B)
+    await Promise.resolve()
+    await Promise.resolve()
+    finishWrite()
+
+    await expect(write).resolves.toBe(true)
+    await expect(switchAccount).resolves.toBe(true)
+    expect(events).toEqual(['write committed', 'clear'])
+    expect(getLocalDataOwner()).toBe(ACCOUNT_B)
   })
 
   it('overlapping binds: a sign-out during a sign-in restore wins and the backup is not written', async () => {

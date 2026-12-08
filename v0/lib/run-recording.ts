@@ -4,6 +4,7 @@ import { dbUtils } from "@/lib/dbUtils"
 import { ENABLE_COMPLETION_LOOP } from "@/lib/featureFlags"
 import { generateFallbackPlan, generatePlan } from "@/lib/planGenerator"
 import { endOfDayUTC, startOfDayUTC } from "@/lib/timezone-utils"
+import { captureLocalDataGuard, writeForCurrentLocalData } from "@/lib/userMemory"
 
 export type RunImportMeta = {
   requestId?: string
@@ -700,6 +701,7 @@ type UpdateGoalsFromRunsInput = {
   contributingRunId?: number
   runs?: Run[]
   source?: "run-save" | "sync"
+  isCurrent: () => boolean
 }
 
 const updateGoalsFromRuns = async ({
@@ -708,6 +710,7 @@ const updateGoalsFromRuns = async ({
   contributingRunId,
   runs,
   source = "run-save",
+  isCurrent,
 }: UpdateGoalsFromRunsInput) => {
   const goals = await dbUtils.getUserGoals(userId, "active")
   if (goals.length === 0) return 0
@@ -717,6 +720,7 @@ const updateGoalsFromRuns = async ({
 
   for (const goal of goals) {
     if (typeof goal.id !== "number") continue
+    const goalId = goal.id
 
     // Fix stale goals with invalid currentValue - set to baseline
     const needsCurrentValueFix =
@@ -725,10 +729,13 @@ const updateGoalsFromRuns = async ({
       goal.currentValue === 0
 
     if (needsCurrentValueFix && typeof goal.baselineValue === "number" && Number.isFinite(goal.baselineValue)) {
-      await dbUtils.updateGoal(goal.id, {
-        currentValue: goal.baselineValue,
-        progressPercentage: 0,
-      })
+      const updated = await writeForCurrentLocalData(isCurrent, () =>
+        dbUtils.updateGoal(goalId, {
+          currentValue: goal.baselineValue,
+          progressPercentage: 0,
+        })
+      )
+      if (!updated) return updatedGoals
       // Update local copy for subsequent calculations
       goal.currentValue = goal.baselineValue
       goal.progressPercentage = 0
@@ -757,16 +764,19 @@ const updateGoalsFromRuns = async ({
 
     if (!shouldRecordGoalProgress(goal, measuredValue, progressPercentage)) continue
 
-    await dbUtils.recordGoalProgress({
-      goalId: goal.id,
-      measurementDate: resolvedMeasurementDate,
-      measuredValue,
-      progressPercentage,
-      contributingActivityId: typeof contributingRunId === "number" ? contributingRunId : null,
-      contributingActivityType: "run",
-      autoRecorded: true,
-      context: { source },
-    })
+    const recorded = await writeForCurrentLocalData(isCurrent, () =>
+      dbUtils.recordGoalProgress({
+        goalId,
+        measurementDate: resolvedMeasurementDate,
+        measuredValue,
+        progressPercentage,
+        contributingActivityId: typeof contributingRunId === "number" ? contributingRunId : null,
+        contributingActivityType: "run",
+        autoRecorded: true,
+        context: { source },
+      })
+    )
+    if (!recorded) return updatedGoals
     updatedGoals += 1
   }
 
@@ -776,6 +786,7 @@ const updateGoalsFromRuns = async ({
 export async function recordRunWithSideEffects(
   input: RecordRunWithSideEffectsInput
 ): Promise<RecordRunWithSideEffectsResult> {
+  const isCurrent = captureLocalDataGuard()
   const distanceKm = normalizeDistanceKm(input.distanceKm)
   const durationSeconds = normalizeDurationSeconds(input.durationSeconds)
   const completedAt = normalizeDate(input.completedAt)
@@ -899,6 +910,7 @@ export async function recordRunWithSideEffects(
         measurementDate: completedAt,
         contributingRunId: runId,
         source: "run-save",
+        isCurrent,
       })
     } catch (error) {
       console.warn("Failed to update goal progress for run", error)
@@ -929,13 +941,14 @@ export async function recordRunWithSideEffects(
   }
 }
 
-// `isCurrent` turns false when the local data changes owner (account switch); the
-// sync then stops before its next write, so it never edits the next account's data.
-export async function syncUserRunData(userId: number, isCurrent: () => boolean = () => true): Promise<{
+// Capture ownership at the sync entry point, including callers without a cancellation callback.
+export async function syncUserRunData(userId: number, stillRelevant: () => boolean = () => true): Promise<{
   linkedRuns: number
   updatedGoals: number
   updatedWorkouts: number
 }> {
+  const localDataUnchanged = captureLocalDataGuard()
+  const isCurrent = () => stillRelevant() && localDataUnchanged()
   const runs = await dbUtils.getRunsByUser(userId)
   if (runs.length === 0) {
     return { linkedRuns: 0, updatedGoals: 0, updatedWorkouts: 0 }
@@ -998,6 +1011,7 @@ export async function syncUserRunData(userId: number, isCurrent: () => boolean =
       measurementDate: latestRunDate,
       runs,
       source: "sync",
+      isCurrent,
     })
   } catch (error) {
     console.warn("Failed to sync goal progress", error)

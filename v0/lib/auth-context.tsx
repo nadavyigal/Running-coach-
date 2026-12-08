@@ -10,7 +10,7 @@ type AuthContextType = {
   user: User | null
   profileId: string | null
   loading: boolean
-  signOut: () => Promise<void>
+  signOut: () => Promise<boolean>
   refreshSession: () => Promise<void>
 }
 
@@ -139,6 +139,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = async () => {
+    if (!window.confirm(
+      'Sign out? This clears RunSmart data from this browser. Data outside your account backup, including wellness check-ins, inactive plans and chat history, may be lost.'
+    )) return false
+
     const supabase = createClient()
 
     try {
@@ -166,6 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null)
       setProfileId(null)
       logger.info('[Auth] User signed out successfully')
+      return true
     } catch (error) {
       logger.error('[Auth] Sign out failed:', error)
       throw error

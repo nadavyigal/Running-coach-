@@ -154,7 +154,8 @@ export const getLocalDataOwner = (): string | null => (typeof window === 'undefi
 /** A check that turns false once the local data changes owner. Long local writes test it before each write. */
 export const captureLocalDataGuard = (): (() => boolean) => {
   const generation = ownerGeneration
-  return () => generation === ownerGeneration
+  const owner = getLocalDataOwner()
+  return () => owner !== BINDING_OWNER && generation === ownerGeneration && getLocalDataOwner() === owner
 }
 
 const ownerHeaders = (owner: string): Record<string, string> => ({
@@ -269,8 +270,25 @@ const bindOnce = async (sessionOwner: string, isCurrent: () => boolean): Promise
   return true
 }
 
-let bindQueue: Promise<unknown> = Promise.resolve()
+let localWriteQueue: Promise<unknown> = Promise.resolve()
 let latestBindRequest = 0
+
+const enqueueLocalWrite = <T>(write: () => Promise<T>): Promise<T> => {
+  const run = localWriteQueue.then(write)
+  localWriteQueue = run.catch(() => undefined)
+  return run
+}
+
+/** Check ownership after earlier binds finish, then keep another bind from replacing the data during this write. */
+export const writeForCurrentLocalData = (
+  isCurrent: () => boolean,
+  write: () => Promise<unknown>,
+): Promise<boolean> =>
+  enqueueLocalWrite(async () => {
+    if (!isCurrent()) return false
+    await write()
+    return true
+  })
 
 /**
  * Binds the local data to the session's account before any upload. Returns true
@@ -287,7 +305,5 @@ export const bindLocalDataToAccount = (sessionOwner: string): Promise<boolean> =
 
   const request = ++latestBindRequest
   const isCurrent = () => request === latestBindRequest
-  const run = bindQueue.then(() => (isCurrent() ? bindOnce(sessionOwner, isCurrent) : false))
-  bindQueue = run.catch(() => undefined)
-  return run
+  return enqueueLocalWrite(() => (isCurrent() ? bindOnce(sessionOwner, isCurrent) : Promise.resolve(false)))
 }
