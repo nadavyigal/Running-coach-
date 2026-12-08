@@ -1,10 +1,3 @@
-# 2026-12-07: Refresh web PR #212 after the tar audit fix
-
-Current Phase: Re-run GitHub checks against the current main branch.
-Active Story: Merged main with the two dev-only tar advisory exceptions. Preserved the main and PR progress entries.
-Last Validation: Merge conflict limited to the progress log. GitHub checks pending.
-Last Updated: 2026-12-07
-
 # 2026-12-07: Challenges list and join use only the signed-in account (security fix)
 
 Current Phase: Security fix; branch cursor/challenges-list-auth from main (follow-up to #210).
@@ -13,6 +6,48 @@ Next Recommended Story: Founder yes and merge (#210 already on main).
 Blockers: Founder decision. Signed-out runners now get an error on the challenges page; enrollments with null auth_user_id are not shown.
 Last Validation: challengesJoin 7/7 (the 6 ownership tests fail on the old route; one joins then loads progress through the #210 route); full Vitest 10 shards on main-merged branch 1679 passed, 5 skipped; tsc and lint exit 0. Local node_modules from a worktree whose lockfile differs by a few patch versions; CI runs npm ci.
 Last Updated: 2026-12-07
+
+# 2026-12-07: #209 re-mirrored after the iOS #297 Codex fix (past day refused)
+
+Current Phase: Migration mirror; branch cursor/mirror-athlete-add-own-workout.
+Active Story: iOS #297 Codex Tier 2 P2: athlete_add_own_workout now raises workout_not_editable for a day before the runner's today (coach_athlete_today, same rule as coach_create_workout). Migration and docs/migration-ledger.md copied from iOS 34e42be, byte-identical; the ledger row now says mirrored in Running-coach #209 in both repos. Merged origin/main (b5c7842, #206 and #210); only tasks/progress.md conflicted, kept main and prepended this branch's entry.
+Next Recommended Story: Founder yes to merge after iOS #297. Apply order: Batch C (applied 2026-12-02), then this function, on its own founder yes.
+Blockers: Founder decision. Not applied anywhere. No web code change.
+Last Validation: iOS scripts/check-migration-drift.sh on this worktree: 34 files, 1 drifted (20261203120000_coach_get_athletes_workouts_v2.sql, not mirrored on purpose).
+Last Updated: 2026-12-07
+
+# 2026-12-07: Refresh web PR #207 after the tar audit fix
+
+Current Phase: Re-run GitHub checks against the current main branch.
+Active Story: Merged main with the two dev-only tar advisory exceptions. Preserved the main and PR progress entries.
+Last Validation: Merge conflict limited to the progress log. GitHub checks pending.
+Last Updated: 2026-12-07
+
+# 2026-12-07: Garmin pause record refreshed for PR #207
+
+Current Phase: Record the existing production pause in source control.
+Active Story: Merged main into PR #207; kept earlier log entries. Live read-only verification found the migration history version and no garmin-worker-drain job.
+Next Recommended Story: Merge the record when GitHub checks pass and all review threads are resolved.
+Last Validation: SQL file unchanged. No runtime changes or migration execution.
+Last Updated: 2026-12-07
+
+# 2026-12-06: #174 superseded by cursor/garmin-worker-174 (main merged, ledger row added)
+
+Current Phase: Garmin worker record file; main merged in, progress log conflict resolved with main's entries first.
+Active Story: Web mirror of iOS #243 (now iOS #291). Adds the same migration-ledger row so both ledgers stay identical.
+Next Recommended Story: Founder yes to merge; `supabase migration repair --status applied 20261122180000` stays Nadav's call.
+Blockers: Do not apply; production already unscheduled the job by hand on 2026-12-01.
+Last Validation: docs and SQL only; ledger row byte-identical to iOS #291.
+Last Updated: 2026-12-06
+
+# 2026-12-02: Pause garmin-worker-drain migration as a record (#174, mirror of iOS #243)
+
+Current Phase: Garmin worker paused in production by hand on 2026-12-01 ~16:15 Israel time; #174 keeps the file as a record.
+Active Story: #174 rebased on main; migration guards pg_cron with to_regclass; byte-identical with iOS #243.
+Next Recommended Story: #191 user-memory auth fix, then the Vercel running-coach Supabase key fix.
+Blockers: Do not apply; prod already unscheduled. Timestamp 20261122180000 is older than applied 20261126140919.
+Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op; old file failed without pg_cron.
+Last Updated: 2026-12-02
 
 # 2026-12-07: Two node-tar advisories under the existing dev-only audit exception
 
