@@ -186,13 +186,18 @@ begin
     if (select count(*) from public.coach_workout_templates t where t.coach_id = v_uid) >= 500 then
       raise exception 'template_limit' using errcode = 'P0001';
     end if;
-    insert into public.coach_workout_templates (
-      id, coach_id, name, type, distance, duration, pace, notes, workout_structure, intensity
-    ) values (
-      p_id, v_uid, v_name, p_type, p_distance, p_duration, p_pace,
-      nullif(btrim(coalesce(p_notes, '')), ''), p_workout_structure, p_intensity
-    )
-    returning * into v_row;
+    begin
+      insert into public.coach_workout_templates (
+        id, coach_id, name, type, distance, duration, pace, notes, workout_structure, intensity
+      ) values (
+        p_id, v_uid, v_name, p_type, p_distance, p_duration, p_pace,
+        nullif(btrim(coalesce(p_notes, '')), ''), p_workout_structure, p_intensity
+      )
+      returning * into v_row;
+    exception when unique_violation then
+      -- Another coach inserted this id after our lookup (their lock key differs).
+      raise exception 'template_not_found' using errcode = 'P0002';
+    end;
   else
     update public.coach_workout_templates t
     set name = v_name,
@@ -206,6 +211,9 @@ begin
         updated_at = now()
     where t.id = p_id and t.coach_id = v_uid
     returning * into v_row;
+    if not found then
+      raise exception 'template_not_found' using errcode = 'P0002';
+    end if;
   end if;
 
   return v_row;
@@ -227,6 +235,12 @@ begin
   if v_uid is null then
     raise exception 'not authenticated' using errcode = '42501';
   end if;
+  perform 1 from auth.users u where u.id = v_uid for key share of u;
+  if not exists (select 1 from public.coach_profiles c where c.user_id = v_uid) then
+    raise exception 'not_coach' using errcode = '42501';
+  end if;
+  -- Same key as coach_save_template: a delete and a save of one id never interleave.
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 63));
   delete from public.coach_workout_templates t
   where t.id = p_id and t.coach_id = v_uid;
   get diagnostics v_rows = row_count;
