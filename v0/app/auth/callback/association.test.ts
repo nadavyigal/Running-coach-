@@ -37,6 +37,8 @@ describe('RunSmart universal-link association', () => {
     for (const association of [fileAssociation, routeAssociation]) {
       expect(association.webcredentials.apps).toEqual(['8VC4R5M425.com.runsmart.lite'])
       expect(association.applinks.details[0].paths).not.toContain('/garmin/callback')
+      expect(association.applinks.details[0].paths).not.toContain('/join')
+      expect(association.applinks.details[0].paths).not.toContain('/join/*')
     }
   })
 })
