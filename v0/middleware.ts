@@ -20,6 +20,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/_next') ||
     pathname.startsWith('/static') ||
     pathname.includes('.') ||
+    pathname === '/join' ||
+    pathname.startsWith('/join/') ||
     (pathname.startsWith('/api') && !pathname.startsWith('/api/auth'))
   ) {
     return response
