@@ -228,7 +228,7 @@ export default function BetaClient() {
             When your week changes, your next run is still ready.
           </h1>
           <p className="text-base leading-relaxed text-muted-foreground">
-            RunSmart is a running coach app for iPhone. Set your race or target date. When you miss a run or your
+            CoachRunner is a running coach app for iPhone. Set your race or target date. When you miss a run or your
             week shifts, it gives you a next workout you can do.
           </p>
           <p className="text-base leading-relaxed">
@@ -366,7 +366,7 @@ export default function BetaClient() {
                     className="mt-1 h-5 w-5 shrink-0 accent-primary"
                   />
                   <span>
-                    I agree RunSmart can store these answers and email me about the beta.{" "}
+                    I agree CoachRunner can store these answers and email me about the beta.{" "}
                     <Link href="/privacy" className="underline underline-offset-2">
                       Privacy policy
                     </Link>

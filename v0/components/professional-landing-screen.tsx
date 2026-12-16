@@ -109,7 +109,7 @@ const COPY = {
     challengesCta: 'Start Your Plan',
     challengesLink: 'View challenge page',
     featuresTitle: 'Everything You Need to Succeed',
-    featuresSubtitle: 'RunSmart combines AI coaching with real-time tracking to help you reach your running goals',
+    featuresSubtitle: 'CoachRunner combines AI coaching with real-time tracking to help you reach your running goals',
     features: {
       chat: {
         title: 'Chat with AI Coach',

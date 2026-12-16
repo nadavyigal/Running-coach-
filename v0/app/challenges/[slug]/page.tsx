@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: ChallengePageProps): Promise<
 
   if (!template) {
     return {
-      title: 'Challenge Not Found | RunSmart AI Running Coach',
+      title: 'Challenge Not Found | CoachRunner AI Running Coach',
       robots: { index: false, follow: false },
     };
   }
@@ -43,7 +43,7 @@ export async function generateMetadata({ params }: ChallengePageProps): Promise<
     : template;
 
   const description = `${displayTemplate.tagline}. ${displayTemplate.promise}`;
-  const title = `${displayTemplate.name} | RunSmart ${isHebrew ? '- מאמן הריצה החכם שלך' : 'AI Running Coach'}`;
+  const title = `${displayTemplate.name} | CoachRunner ${isHebrew ? '- מאמן הריצה החכם שלך' : 'AI Running Coach'}`;
 
   return {
     title,

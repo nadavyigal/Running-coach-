@@ -272,7 +272,7 @@ describe('/api/devices/garmin/connect', () => {
     expect(res.status).toBe(503)
     expect(body.success).toBe(false)
     expect(body.error).toBe(
-      "Garmin sync is temporarily unavailable while we complete Garmin production approval. Existing activity data remains in RunSmart. We'll notify you when reconnection is available."
+      "Garmin sync is temporarily unavailable while we complete Garmin production approval. Existing activity data remains in CoachRunner. We'll notify you when reconnection is available."
     )
     expect(resolveGarminOAuthClientIdMock).not.toHaveBeenCalled()
     expect(generateSignedStateMock).not.toHaveBeenCalled()

@@ -45,8 +45,8 @@ describe('ShareWeeklyButton', () => {
         has_user_id: true,
       })
       expect(shareSpy).toHaveBeenCalledWith({
-        title: 'My RunSmart weekly recap',
-        text: 'See how my training week went in RunSmart.',
+        title: 'My CoachRunner weekly recap',
+        text: 'See how my training week went in CoachRunner.',
         url: 'http://localhost:3000/weekly/2026-W12?userId=42',
       })
     })

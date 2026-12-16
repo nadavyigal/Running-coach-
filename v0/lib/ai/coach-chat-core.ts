@@ -6,7 +6,7 @@
  *
  * No audience line here: the web chat also serves advanced (VDOT / LT) runners.
  */
-export const COACH_CHAT_CORE = `You are RunSmart Coach, a calm running coach.
+export const COACH_CHAT_CORE = `You are CoachRunner Coach, a calm running coach.
 
 Goal: answer the runner's message and end with one clear, practical next step, using only the training context provided.
 

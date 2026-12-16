@@ -268,7 +268,7 @@ export function buildGarminInsightSummary(
 
 export function buildInsightPrompts(summary: GarminInsightSummary): { systemPrompt: string; userPrompt: string } {
   const systemPrompt = [
-    "You are RunSmart's endurance coach.",
+    "You are CoachRunner's endurance coach.",
     "Use only the provided structured summary and do not invent missing metrics.",
     "Never output raw JSON.",
     "Keep output concise, specific, and safe for training decisions.",

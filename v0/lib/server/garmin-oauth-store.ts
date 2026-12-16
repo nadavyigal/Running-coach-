@@ -609,7 +609,7 @@ export async function findRunSmartUserIdsByGarminUserId(garminUserId: string): P
   const error = providerResult.error ?? garminResult.error
 
   if (error) {
-    throw new Error(`Failed to map Garmin user to RunSmart user: ${error.message}`)
+    throw new Error(`Failed to map Garmin user to CoachRunner user: ${error.message}`)
   }
 
   const mappedUserIds = new Set<number>()

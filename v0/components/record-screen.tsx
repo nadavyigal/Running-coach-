@@ -1748,7 +1748,7 @@ export function RecordScreen() {
     // plugin continues to emit points. These options tune the native CLLocationManager
     // and the foreground-service notification text. Ignored on web.
     distanceFilter: 5,
-    backgroundTitle: "RunSmart is tracking your run",
+    backgroundTitle: "CoachRunner is tracking your run",
     backgroundMessage: "Distance and pace are being recorded.",
   }
 

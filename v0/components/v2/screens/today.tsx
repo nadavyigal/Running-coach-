@@ -70,7 +70,7 @@ export function TodayScreen() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <LogoMark size={24} />
             <span style={{ fontSize: 17, fontWeight: 700, fontFamily: T.f1, color: T.text }}>
-              RunSmart
+              CoachRunner
             </span>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>

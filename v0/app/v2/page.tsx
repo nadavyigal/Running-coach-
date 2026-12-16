@@ -61,7 +61,7 @@ export default function V2PreviewPage() {
             maxWidth: 560,
           }}
         >
-          New iOS-tuned UI for RunSmart. Use the screen switcher to jump between flows. The
+          New iOS-tuned UI for CoachRunner. Use the screen switcher to jump between flows. The
           existing app is untouched at <code style={{ color: T.mint, fontFamily: T.mono }}>/</code>.
         </p>
       </header>

@@ -34,7 +34,7 @@ async function handleGarminConnect(req: ApiRequest) {
     if (!account) {
       return NextResponse.json({
         success: false,
-        error: 'RunSmart profile not found'
+        error: 'CoachRunner profile not found'
       }, { status: 404 });
     }
 

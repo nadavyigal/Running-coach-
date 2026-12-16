@@ -59,7 +59,7 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     ok: true,
-    message: 'RunSmart Garmin webhook endpoint is reachable',
+    message: 'CoachRunner Garmin webhook endpoint is reachable',
     supportedDatasets: SUPPORTED_DATASETS,
   })
 }

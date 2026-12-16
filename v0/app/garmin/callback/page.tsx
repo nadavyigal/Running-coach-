@@ -83,7 +83,7 @@ function GarminCallbackContent() {
         // it before the code is spent so a failure here never ends in a false success.
         const localUserId = (await getCurrentUser())?.id
         if (localUserId == null) {
-          throw new Error("Could not load your RunSmart profile on this device. Reload and reconnect Garmin.")
+          throw new Error("Could not load your CoachRunner profile on this device. Reload and reconnect Garmin.")
         }
 
         const response = await fetch("/api/devices/garmin/callback", {

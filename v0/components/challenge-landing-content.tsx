@@ -227,7 +227,7 @@ export function ChallengeLandingContent({ template, initialLanguage = 'en' }: Ch
           <Link href="/" className="flex items-center gap-2 group">
             <div className={`w-2 h-2 rounded-full ${theme.accentBg}`} />
             <span className="text-sm font-bold tracking-[0.2em] uppercase text-white/90 group-hover:text-white transition-colors">
-              RunSmart
+              CoachRunner
             </span>
           </Link>
           <div className="flex items-center gap-4">
@@ -548,7 +548,7 @@ export function ChallengeLandingContent({ template, initialLanguage = 'en' }: Ch
         <div className="max-w-7xl mx-auto px-5 py-8 flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-sm text-white/30">
             <div className={`w-1.5 h-1.5 rounded-full ${theme.accentBg}`} />
-            <span className="font-bold tracking-wider text-white/50">RunSmart</span>
+            <span className="font-bold tracking-wider text-white/50">CoachRunner</span>
             <span>AI Running Coach</span>
           </div>
           <div className="flex items-center gap-6 text-xs text-white/20">

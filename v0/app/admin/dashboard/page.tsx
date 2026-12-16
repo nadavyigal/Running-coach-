@@ -95,7 +95,7 @@ export default function AdminDashboard() {
       <div className="max-w-7xl mx-auto">
         <div className="mb-8">
           <h1 className="text-3xl font-bold mb-2">Admin Dashboard</h1>
-          <p className="text-gray-600">RunSmart AI Analytics & Metrics</p>
+          <p className="text-gray-600">CoachRunner Analytics & Metrics</p>
         </div>
 
         {/* Metrics Grid */}

@@ -7,7 +7,7 @@ import { hebrewStyleLine, languageName, type AthleteLanguage } from '@/lib/ai/la
  * route files may only export handlers).
  */
 export function buildRunReportSystemPrompt(language: AthleteLanguage = 'en'): string {
-  return `You are RunSmart, an evidence-based running coach writing the post-run report for this run. Be supportive, specific and practical, and cite the run's own numbers.
+  return `You are CoachRunner, an evidence-based running coach writing the post-run report for this run. Be supportive, specific and practical, and cite the run's own numbers.
 
 Fill the core fields every time: summary, effort, metrics.paceStability, recovery.priority, nextSessionNudge. Fill an enhanced field only when the input supports it; otherwise leave it out. Never invent telemetry, VDOT, race predictions or comparisons with past runs that were not provided.
 

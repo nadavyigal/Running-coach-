@@ -1,8 +1,8 @@
 # 2026-12-16: CoachRunner Route Pin brand (web)
 
 Current Phase: Brand PR open on brand/coachrunner-route-pin, unmerged.
-Active Story: Apply the Route Pin kit to icons, logos, social tags and colour tokens.
-Next Recommended Story: Founder checks the screens, then decides on remaining "RunSmart" copy.
+Active Story: Apply the Route Pin kit and rename visible website copy to CoachRunner.
+Next Recommended Story: Founder checks the pages; decide on email sequences and the Capacitor app name.
 Blockers: Founder review and merge.
 Last Validation: Type-check, lint, build and 1,686 tests passed (5 skipped).
 Last Updated: 2026-12-16

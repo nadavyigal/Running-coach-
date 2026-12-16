@@ -55,7 +55,7 @@ const COPY = {
     runSmartTagline: 'Your AI Running Coach',
     claimSpot: 'Claim Your Beta Spot',
     joinBeta: 'Join the Beta',
-    earlyAccess: 'Get exclusive early access to RunSmart',
+    earlyAccess: 'Get exclusive early access to CoachRunner',
     benefits: {
       title: 'Beta Pioneer Benefits',
       discount: '50% lifetime discount',
@@ -79,7 +79,7 @@ const COPY = {
       noCard: 'No credit card required • Cancel anytime',
     },
     welcome: {
-      title: 'Welcome to RunSmart! 🎉',
+      title: 'Welcome to CoachRunner! 🎉',
       subtitle: "You're all set. Let's create your personalized running plan...",
     },
     validation: {
@@ -105,7 +105,7 @@ const COPY = {
     runSmartTagline: 'המאמן החכם שלך לריצה',
     claimSpot: 'תפסו את המקום שלכם',
     joinBeta: 'הצטרפו לבטא',
-    earlyAccess: 'קבלו גישה מוקדמת בלעדית ל-RunSmart',
+    earlyAccess: 'קבלו גישה מוקדמת בלעדית ל-CoachRunner',
     benefits: {
       title: 'הטבות לחלוצי הבטא',
       discount: '50% הנחה לכל החיים',
@@ -129,7 +129,7 @@ const COPY = {
       noCard: 'ללא כרטיס אשראי • ניתן לבטל בכל עת',
     },
     welcome: {
-      title: '!ברוכים הבאים ל-RunSmart 🎉',
+      title: '!ברוכים הבאים ל-CoachRunner 🎉',
       subtitle: 'הכל מוכן. בואו ניצור את תוכנית הריצה האישית שלכם...',
     },
     validation: {

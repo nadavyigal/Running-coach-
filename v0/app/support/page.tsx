@@ -3,8 +3,8 @@ import { ArrowLeft, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 export const metadata = {
-  title: 'Support – RunSmart',
-  description: 'Get help with RunSmart, your adaptive running coach.',
+  title: 'Support – CoachRunner',
+  description: 'Get help with CoachRunner, your adaptive running coach.',
 }
 
 export default function SupportPage() {
@@ -18,7 +18,7 @@ export default function SupportPage() {
           </Link>
         </Button>
         <h1 className="text-3xl font-bold tracking-tight mb-2">Support</h1>
-        <p className="text-muted-foreground">We&apos;re here to help you get the most out of RunSmart.</p>
+        <p className="text-muted-foreground">We&apos;re here to help you get the most out of CoachRunner.</p>
       </header>
 
       <div className="prose prose-slate dark:prose-invert max-w-none space-y-8">
@@ -56,7 +56,7 @@ export default function SupportPage() {
             <div>
               <h3 className="font-semibold mb-1">How do I generate a training plan?</h3>
               <p className="text-muted-foreground">
-                Open the app, complete the onboarding goal-setting flow, and tap &quot;Generate Plan&quot;. RunSmart
+                Open the app, complete the onboarding goal-setting flow, and tap &quot;Generate Plan&quot;. CoachRunner
                 will create a personalized plan based on your goal, fitness level, and schedule.
               </p>
             </div>
@@ -65,7 +65,7 @@ export default function SupportPage() {
               <h3 className="font-semibold mb-1">How do I connect Apple Health?</h3>
               <p className="text-muted-foreground">
                 Go to Profile → Settings → Health Integration. Tap &quot;Connect Health&quot; and grant the requested
-                permissions. RunSmart will sync workouts and health metrics when you authorize it.
+                permissions. CoachRunner will sync workouts and health metrics when you authorize it.
               </p>
             </div>
 
@@ -92,7 +92,7 @@ export default function SupportPage() {
             <div>
               <h3 className="font-semibold mb-1">Is my data secure?</h3>
               <p className="text-muted-foreground">
-                Yes. RunSmart stores your data securely and never sells it to third parties. See our{' '}
+                Yes. CoachRunner stores your data securely and never sells it to third parties. See our{' '}
                 <Link href="/privacy" className="text-primary underline underline-offset-4">
                   Privacy Policy
                 </Link>{' '}
@@ -105,7 +105,7 @@ export default function SupportPage() {
         <section>
           <h2 className="text-xl font-semibold mb-3">App Version</h2>
           <p className="text-muted-foreground">
-            RunSmart iOS v1.0 — For the latest updates, check the App Store.
+            CoachRunner iOS v1.0 — For the latest updates, check the App Store.
           </p>
         </section>
       </div>
