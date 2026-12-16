@@ -250,7 +250,7 @@ describe('PrivacyDashboard', () => {
     )
 
     expect(screen.getByText('GDPR Compliance')).toBeInTheDocument()
-    expect(screen.getByText(/Run-Smart is committed to protecting your privacy/)).toBeInTheDocument()
+    expect(screen.getByText(/CoachRunner is committed to protecting your privacy/)).toBeInTheDocument()
   })
 
   it('initializes with default settings when user has no privacy settings', () => {
