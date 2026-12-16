@@ -2,15 +2,15 @@
 // Implements cache-first strategy for static assets to improve performance
 // Updated: 2025-12-06 - Cleared all caches for latest UI updates
 
-const CACHE_NAME = 'running-coach-v5-20251215';
-const STATIC_CACHE = 'static-v5-20251215';
+const CACHE_NAME = 'running-coach-v6-20261216';
+const STATIC_CACHE = 'static-v6-20261216';
 
 // Cache Next.js static assets on install
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
-  '/icon-192x192.png',
-  '/icon-512x512.png',
+  '/icon-192.png',
+  '/icon-512.png',
   '/offline.html',
 ];
 

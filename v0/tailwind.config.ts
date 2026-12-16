@@ -14,6 +14,12 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        brand: {
+          pink: 'var(--brand-pink)',
+          navy: 'var(--brand-navy)',
+          dark: 'var(--brand-dark)',
+          light: 'var(--brand-light)',
+        },
         background: 'oklch(var(--background))',
         foreground: 'oklch(var(--foreground))',
         card: {

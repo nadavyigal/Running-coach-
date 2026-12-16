@@ -1,3 +1,12 @@
+# 2026-12-16: CoachRunner Route Pin brand (web)
+
+Current Phase: Brand PR open on brand/coachrunner-route-pin, unmerged.
+Active Story: Apply the Route Pin kit to icons, logos, social tags and colour tokens.
+Next Recommended Story: Founder checks the screens, then decides on remaining "RunSmart" copy.
+Blockers: Founder review and merge.
+Last Validation: Type-check, lint, build and 1,686 tests passed (5 skipped).
+Last Updated: 2026-12-16
+
 # 2026-12-08: Ledger mirror for athlete_add_own_workout (docs only)
 
 Current Phase: Phase 4 device re-test on build 54; ledger housekeeping.

@@ -174,7 +174,7 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
         </div>
         <h3 className="text-xl font-semibold">Account Created!</h3>
         <p className="text-sm text-muted-foreground">
-          Your account is ready. Redirecting you to get started with RunSmart AI...
+          Your account is ready. Redirecting you to get started with CoachRunner...
         </p>
       </div>
     )

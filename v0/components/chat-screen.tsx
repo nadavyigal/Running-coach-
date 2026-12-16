@@ -687,8 +687,8 @@ export function ChatScreen() {
           <Avatar className="h-9 w-9 mt-1 rounded-[18px]">
             <AvatarFallback className="bg-transparent rounded-[18px]">
               <img
-                src="/images/runsmart-logo-oval.png"
-                alt="RunSmart"
+                src="/brand/avatar.svg"
+                alt="CoachRunner"
                 className="h-full w-full object-contain"
                 loading="lazy"
                 decoding="async"
@@ -781,8 +781,8 @@ export function ChatScreen() {
             <Avatar className="h-12 w-12 rounded-[22px]">
               <AvatarFallback className="bg-transparent rounded-[22px]">
                 <img
-                  src="/images/runsmart-logo-oval.png"
-                  alt="RunSmart"
+                  src="/brand/avatar.svg"
+                  alt="CoachRunner"
                   className="h-full w-full object-contain"
                   loading="lazy"
                   decoding="async"

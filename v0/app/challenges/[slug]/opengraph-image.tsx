@@ -18,7 +18,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
   const { slug } = await params;
   const template = getChallengeTemplateBySlug(slug);
   const fallback = {
-    name: 'RunSmart Challenge',
+    name: 'CoachRunner Challenge',
     tagline: '21 days to build momentum',
     category: 'habit',
   };
@@ -40,7 +40,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
           fontFamily: 'Arial, Helvetica, sans-serif',
         }}
       >
-        <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: 1 }}>RunSmart</div>
+        <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: 1 }}>CoachRunner</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div style={{ fontSize: 64, fontWeight: 800, lineHeight: 1.05 }}>{challenge.name}</div>
           <div style={{ fontSize: 30, opacity: 0.9 }}>{challenge.tagline}</div>
