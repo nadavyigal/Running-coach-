@@ -1562,7 +1562,7 @@ export function ProfileScreen() {
           <ReminderSettings />
 
           <div className="space-y-1 pb-4 text-center text-sm text-muted-foreground">
-            <p>Run-Smart v1.0.0</p>
+            <p>CoachRunner v1.0.0</p>
             <p>Runner identity and progress hub</p>
           </div>
         </>

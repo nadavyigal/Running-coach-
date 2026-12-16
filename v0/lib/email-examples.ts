@@ -2,7 +2,7 @@
  * Email Integration Examples
  *
  * This file demonstrates how to use the Resend email service
- * in your Run-Smart application.
+ * in your CoachRunner application.
  */
 
 // ============================================================================

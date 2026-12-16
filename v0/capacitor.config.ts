@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.runsmart.coach',
-  appName: 'RunSmart',
+  appName: 'CoachRunner',
   webDir: 'capacitor-fallback',
   server: {
     url: 'https://www.runsmart-ai.com',

@@ -1,3 +1,12 @@
+# 2026-12-16: CoachRunner rename, emails and leftovers (web)
+
+Current Phase: Brand PR #221 open, unmerged.
+Active Story: Emails, Capacitor shell, social templates and leftover copy say CoachRunner.
+Next Recommended Story: Founder merges #222, then #221 (deploys production).
+Blockers: Founder yes; Supabase auth templates and RESEND_FROM_EMAIL are dashboard-only.
+Last Validation: Type-check, lint and rendered email screenshot passed; full tests and build running.
+Last Updated: 2026-12-16
+
 # 2026-12-16: CoachRunner Route Pin brand (web)
 
 Current Phase: Brand PR open on brand/coachrunner-route-pin, unmerged.

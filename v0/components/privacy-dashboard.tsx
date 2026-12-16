@@ -105,7 +105,7 @@ export function PrivacyDashboard({ user, onSettingsChange }: PrivacyDashboardPro
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `run-smart-privacy-data-${new Date().toISOString().split('T')[0]}.json`
+      a.download = `coachrunner-privacy-data-${new Date().toISOString().split('T')[0]}.json`
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
@@ -214,7 +214,7 @@ export function PrivacyDashboard({ user, onSettingsChange }: PrivacyDashboardPro
             Data Collection Preferences
           </CardTitle>
           <CardDescription>
-            Choose what data you want to share with Run-Smart
+            Choose what data you want to share with CoachRunner
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -341,7 +341,7 @@ export function PrivacyDashboard({ user, onSettingsChange }: PrivacyDashboardPro
         </CardHeader>
         <CardContent className="text-blue-700">
           <p className="text-sm">
-            Run-Smart is committed to protecting your privacy and complying with GDPR regulations. 
+            CoachRunner is committed to protecting your privacy and complying with GDPR regulations. 
             You have the right to access, modify, and delete your personal data at any time. 
             All data processing is transparent and you can withdraw consent at any moment.
           </p>

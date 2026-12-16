@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/images/runsmart-intro-bg.jpg",
+        url: "/og-image-1200x630.png",
         width: 1200,
         height: 630,
         alt: "CoachRunner app preview",
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     title: "CoachRunner | Adaptive AI Running Coach",
     description:
       "CoachRunner adapts your training plan to how you feel so you stay consistent and improve safely.",
-    images: ["/images/runsmart-intro-bg.jpg"],
+    images: ["/og-image-1200x630.png"],
     card: "summary_large_image",
   },
 };
