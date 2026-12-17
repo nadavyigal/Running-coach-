@@ -1,3 +1,12 @@
+# 2026-12-17: Landing page and theme use brand pink (web)
+
+Current Phase: PR open on brand/landing-pink, unmerged.
+Active Story: Replace green primary theme with brand pink; drop stale early-access date badge.
+Next Recommended Story: Founder checks preview, then merge; consider hero photo with old logo merch.
+Blockers: Founder yes to merge (deploys production).
+Last Validation: Type-check and lint pass (0 errors); visual check on Vercel preview.
+Last Updated: 2026-12-17
+
 # 2026-12-16: CoachRunner rename, emails and leftovers (web)
 
 Current Phase: Brand PR #221 open, unmerged.

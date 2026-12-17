@@ -12,7 +12,6 @@ import {
   ArrowRight,
   Award,
   Calendar,
-  Clock,
   Heart,
   MessageSquare,
   Target,
@@ -50,7 +49,6 @@ const COPY = {
   en: {
     existingAccount: 'I already have an account',
     earlyAccessBadge: 'Early Access Beta',
-    earlyAccessDeadline: 'Early access available until March 1, 2026',
     heroTitleTop: 'Your AI',
     heroTitleHighlight: 'Running Coach',
     heroSubtitle: 'The AI coach that adapts to how you feel so you can train consistently and improve safely.',
@@ -150,7 +148,6 @@ const COPY = {
   he: {
     existingAccount: 'כבר יש לי חשבון',
     earlyAccessBadge: 'גישה מוקדמת (בטא)',
-    earlyAccessDeadline: 'גישה מוקדמת זמינה עד 1 במרץ 2026',
     heroTitleTop: 'המאמן החכם שלך',
     heroTitleHighlight: 'בלי שעון יקר',
     heroSubtitle: 'אימון אישי מבוסס AI שמתאים לך — לא לשעון. הצטרפו לאלפי רצים בארץ שמתקדמים מהר יותר בלי לפגוע בכיס.',
@@ -423,7 +420,7 @@ export function ProfessionalLandingScreen({
       title: copy.features.chat.title,
       description: copy.features.chat.description,
       icon: MessageSquare,
-      tone: 'bg-emerald-100 text-emerald-700',
+      tone: 'bg-primary/10 text-primary',
     },
     {
       title: copy.features.adaptive.title,
@@ -453,7 +450,7 @@ export function ProfessionalLandingScreen({
       title: copy.features.challenges.title,
       description: copy.features.challenges.description,
       icon: Zap,
-      tone: 'bg-lime-100 text-lime-700',
+      tone: 'bg-slate-100 text-slate-800',
     },
   ];
 
@@ -494,10 +491,6 @@ export function ProfessionalLandingScreen({
                 <Badge className="bg-primary/10 text-primary border-primary/20 px-3 py-1">
                   <Zap className="h-4 w-4 mr-2" />
                   {copy.earlyAccessBadge}
-                </Badge>
-                <Badge className="bg-white/70 text-foreground border-border px-3 py-1">
-                  <Clock className="h-4 w-4 mr-2" />
-                  {copy.earlyAccessDeadline}
                 </Badge>
               </div>
 
