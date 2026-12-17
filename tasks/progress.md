@@ -2,10 +2,10 @@
 
 Current Phase: Brand PR #221 open, unmerged.
 Active Story: Emails, Capacitor shell, social templates and leftover copy say CoachRunner.
-Next Recommended Story: Founder merges #222, then #221 (deploys production).
+Next Recommended Story: #222 merged 2026-12-17; #221 merging after checks re-run.
 Blockers: Founder yes; Supabase auth templates and RESEND_FROM_EMAIL are dashboard-only.
 Last Validation: Type-check, lint, build and all tests passed (load timeouts passed on rerun).
-Last Updated: 2026-12-16
+Last Updated: 2026-12-17
 
 # 2026-12-16: CoachRunner Route Pin brand (web)
 
@@ -14,6 +14,15 @@ Active Story: Apply the Route Pin kit and rename visible website copy to CoachRu
 Next Recommended Story: Founder checks the pages; decide on email sequences and the Capacitor app name.
 Blockers: Founder review and merge.
 Last Validation: Type-check, lint, build and 1,686 tests passed (5 skipped).
+Last Updated: 2026-12-16
+
+# 2026-12-16: semver advisory GHSA-rfgr-cjwv-66j6
+
+Current Phase: Dependency PR web #222 open.
+Active Story: Clear the semver and vite advisories so quality-gates and security-scan pass.
+Next Recommended Story: Founder merge of #222, then update #221 from main.
+Blockers: Founder yes to merge.
+Last Validation: npm ci, both audit configs, type-check and 291 Garmin tests passed.
 Last Updated: 2026-12-16
 
 # 2026-12-08: Ledger mirror for athlete_add_own_workout (docs only)
