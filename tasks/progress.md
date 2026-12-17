@@ -1,3 +1,12 @@
+# 2026-12-16: semver advisory GHSA-rfgr-cjwv-66j6
+
+Current Phase: Dependency PR web #222 open.
+Active Story: Clear the semver and vite advisories so quality-gates and security-scan pass.
+Next Recommended Story: Founder merge of #222, then update #221 from main.
+Blockers: Founder yes to merge.
+Last Validation: npm ci, both audit configs, type-check and 291 Garmin tests passed.
+Last Updated: 2026-12-16
+
 # 2026-12-08: Ledger mirror for athlete_add_own_workout (docs only)
 
 Current Phase: Phase 4 device re-test on build 54; ledger housekeeping.
