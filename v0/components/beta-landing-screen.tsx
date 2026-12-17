@@ -376,7 +376,7 @@ export function BetaLandingScreen({
           <div className={`flex items-center justify-between pt-8 ${isHebrew ? 'flex-row-reverse' : ''}`}>
             <Badge
               variant="secondary"
-              className="bg-emerald-500/20 text-emerald-200 border-emerald-400/30 px-4 py-2"
+              className="bg-primary/20 text-primary border-primary/30 px-4 py-2"
             >
               <Zap className={`h-4 w-4 ${isHebrew ? 'ml-2' : 'mr-2'} fill-current`} />
               {copy.earlyAccessBadge}
@@ -402,7 +402,7 @@ export function BetaLandingScreen({
 
               {/* Social proof stats */}
               <div className={`flex items-center justify-center gap-2 text-sm ${isHebrew ? 'flex-row-reverse' : ''}`}>
-                <div className={`flex items-center gap-2 text-emerald-300 ${isHebrew ? 'flex-row-reverse' : ''}`}>
+                <div className={`flex items-center gap-2 text-primary ${isHebrew ? 'flex-row-reverse' : ''}`}>
                   <Users className="h-4 w-4" />
                   <span className="font-medium">
                     {betaSignups.loading
@@ -426,7 +426,7 @@ export function BetaLandingScreen({
               {/* Value props grid */}
               <div className="grid grid-cols-2 gap-3 pt-4">
                 <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
-                  <Trophy className="h-8 w-8 text-emerald-400 mb-2" />
+                  <Trophy className="h-8 w-8 text-primary mb-2" />
                   <p className="text-sm font-medium">{copy.valueProps.aiPlans}</p>
                 </div>
                 <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
@@ -478,7 +478,7 @@ export function BetaLandingScreen({
         lang={isHebrew ? 'he' : 'en'}
       >
         {/* Subtle background */}
-        <div className="absolute inset-0 bg-gradient-to-b from-emerald-950/20 to-[#1a1a1a]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-primary/20 to-[#1a1a1a]" />
         {/* Subtle noise texture */}
         <div
           className="absolute inset-0 opacity-[0.015]"
@@ -511,27 +511,27 @@ export function BetaLandingScreen({
           </div>
 
           {/* Benefits card */}
-          <div className="bg-gradient-to-br from-emerald-500/10 to-blue-500/10 backdrop-blur-sm rounded-3xl p-6 border border-white/10 mb-8">
+          <div className="bg-gradient-to-br from-primary/10 to-blue-500/10 backdrop-blur-sm rounded-3xl p-6 border border-white/10 mb-8">
             <h3 className="font-semibold text-lg mb-4">
               {copy.benefits.title}
             </h3>
             <ul className="space-y-3 text-sm text-white/80">
               <li className={`flex items-start gap-3 ${isHebrew ? 'flex-row-reverse' : ''}`}>
-                <CheckCircle2 className="h-5 w-5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
                 <span>
                   <strong className="text-white">{copy.benefits.discount}</strong>
                 </span>
               </li>
               <li className={`flex items-start gap-3 ${isHebrew ? 'flex-row-reverse' : ''}`}>
-                <CheckCircle2 className="h-5 w-5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
                 <span>{copy.benefits.badge}</span>
               </li>
               <li className={`flex items-start gap-3 ${isHebrew ? 'flex-row-reverse' : ''}`}>
-                <CheckCircle2 className="h-5 w-5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
                 <span>{copy.benefits.influence}</span>
               </li>
               <li className={`flex items-start gap-3 ${isHebrew ? 'flex-row-reverse' : ''}`}>
-                <CheckCircle2 className="h-5 w-5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
                 <span>{copy.benefits.support}</span>
               </li>
             </ul>
@@ -626,7 +626,7 @@ export function BetaLandingScreen({
       dir={isHebrew ? 'rtl' : 'ltr'}
       lang={isHebrew ? 'he' : 'en'}
     >
-      <div className="absolute inset-0 bg-gradient-to-b from-emerald-950/30 to-[#1a1a1a]" />
+      <div className="absolute inset-0 bg-gradient-to-b from-primary/30 to-[#1a1a1a]" />
       {/* Subtle noise texture */}
       <div
         className="absolute inset-0 opacity-[0.015]"
@@ -637,8 +637,8 @@ export function BetaLandingScreen({
 
       <div className="relative z-10 text-center space-y-6 max-w-sm">
         <div className="flex justify-center">
-          <div className="h-20 w-20 rounded-full bg-emerald-500/20 backdrop-blur-sm border-2 border-emerald-400/50 flex items-center justify-center shadow-[0_0_40px_rgba(16,185,129,0.3)]">
-            <CheckCircle2 className="h-12 w-12 text-emerald-400" />
+          <div className="h-20 w-20 rounded-full bg-primary/20 backdrop-blur-sm border-2 border-primary/50 flex items-center justify-center shadow-[0_0_40px_rgba(16,185,129,0.3)]">
+            <CheckCircle2 className="h-12 w-12 text-primary" />
           </div>
         </div>
         <div className="space-y-3">
@@ -648,7 +648,7 @@ export function BetaLandingScreen({
           </p>
         </div>
         <div className="flex justify-center pt-4">
-          <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
         {legalLinksMarkup}
       </div>

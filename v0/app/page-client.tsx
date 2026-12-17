@@ -109,7 +109,7 @@ const OnboardingScreen = dynamic(
     loading: () => (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-green-500 mx-auto"></div>
+          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading Onboarding...</p>
         </div>
       </div>
@@ -141,7 +141,7 @@ const TodayScreen = dynamic(
   }),
   { 
     ssr: false,
-    loading: () => <div className="p-6 flex items-center justify-center"><div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-500"></div></div>
+    loading: () => <div className="p-6 flex items-center justify-center"><div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div></div>
   }
 );
 
@@ -174,7 +174,7 @@ const ChatScreen = dynamic(
     ssr: false,
     loading: () => (
       <div className="p-6 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-500" />
+        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
       </div>
     )
   }
@@ -183,7 +183,7 @@ const ProfessionalLandingScreen = dynamic(
   () => import("@/components/professional-landing-screen").then(m => ({ default: m.ProfessionalLandingScreen })),
   {
     ssr: false,
-    loading: () => <div className="p-6 flex items-center justify-center min-h-screen"><div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-500"></div></div>
+    loading: () => <div className="p-6 flex items-center justify-center min-h-screen"><div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div></div>
   }
 )
 const ProfileScreen = dynamic(
@@ -223,7 +223,7 @@ const ProfileScreen = dynamic(
     ssr: false,
     loading: () => (
       <div className="p-6 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-500" />
+        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
       </div>
     ),
   },
@@ -701,7 +701,7 @@ export default function RunSmartApp() {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-green-500 mx-auto"></div>
+          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading CoachRunner...</p>
           <p className="mt-2 text-sm text-gray-500">This may take a few seconds</p>
         </div>
