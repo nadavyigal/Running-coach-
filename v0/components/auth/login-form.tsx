@@ -196,7 +196,7 @@ export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
         </div>
         <h3 className="text-xl font-semibold">Welcome Back!</h3>
         <p className="text-sm text-muted-foreground">
-          Login successful. Redirecting you to RunSmart AI...
+          Login successful. Redirecting you to CoachRunner...
         </p>
       </div>
     )

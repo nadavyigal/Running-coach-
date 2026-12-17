@@ -390,7 +390,7 @@ async function runGarminSyncRequest(
 function buildCatalogResult(data: GarminSyncApiResponse): Omit<GarminSyncCatalogResult, 'needsReauth' | 'errors'> {
   const ingestion = parseIngestion(data.ingestion)
   return {
-    syncName: typeof data.syncName === 'string' ? data.syncName : 'RunSmart Garmin Export Sync',
+    syncName: typeof data.syncName === 'string' ? data.syncName : 'CoachRunner Garmin Export Sync',
     permissions: parseStringArray(data.permissions),
     availableToEnable: parseEnablementItems(data.availableToEnable),
     capabilities: parseCapabilities(data.capabilities),
@@ -403,7 +403,7 @@ export async function getGarminSyncCatalog(userId: number): Promise<GarminSyncCa
 
   if (!requestResult.data || requestResult.errors.length > 0 || requestResult.needsReauth) {
     return {
-      syncName: 'RunSmart Garmin Export Sync',
+      syncName: 'CoachRunner Garmin Export Sync',
       permissions: [],
       availableToEnable: [],
       capabilities: [],
@@ -450,7 +450,7 @@ export async function syncGarminEnabledData(
         await markDeviceForReauth(device)
       }
       return {
-        syncName: 'RunSmart Garmin Export Sync',
+        syncName: 'CoachRunner Garmin Export Sync',
         lastSyncAt: null,
         permissions: [],
         availableToEnable: [],
@@ -471,7 +471,7 @@ export async function syncGarminEnabledData(
 
     if (!response.ok || !payload.success) {
       return {
-        syncName: 'RunSmart Garmin Export Sync',
+        syncName: 'CoachRunner Garmin Export Sync',
         lastSyncAt: null,
         permissions: [],
         availableToEnable: [],
@@ -533,7 +533,7 @@ export async function syncGarminEnabledData(
     }
   } catch (error) {
     return {
-      syncName: 'RunSmart Garmin Export Sync',
+      syncName: 'CoachRunner Garmin Export Sync',
       lastSyncAt: null,
       permissions: [],
       availableToEnable: [],

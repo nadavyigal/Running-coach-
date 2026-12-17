@@ -252,6 +252,11 @@ h1, h2, h3, h4, h5, h6 {
 
 @layer base {
   :root {
+    /* CoachRunner brand kit */
+    --brand-pink: #e03068;
+    --brand-navy: #14183a;
+    --brand-dark: #0e1026;
+    --brand-light: #fff5f8;
     --background: 98% 0.008 85;
     --foreground: 22% 0.02 255;
     --card: 99% 0.006 85;

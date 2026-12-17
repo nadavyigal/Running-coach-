@@ -225,7 +225,7 @@ const generateHTMLSnapshot = (run: Run, paceChartSVG: string): string => {
         <h2 style="font-size:16px;margin:0 0 8px;">AI Insights</h2>
         <ul class="insights">${insightItems}</ul>
       </div>
-      <div class="footer">Shared from Run-Smart</div>
+      <div class="footer">Shared from CoachRunner</div>
     </div>
   </body>
 </html>`;

@@ -1,5 +1,6 @@
 'use client';
 
+import { BrandLogo } from "@/components/brand-logo"
 import { useState, useEffect } from 'react';
 import { motion, type Variants } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -108,7 +109,7 @@ const COPY = {
     challengesCta: 'Start Your Plan',
     challengesLink: 'View challenge page',
     featuresTitle: 'Everything You Need to Succeed',
-    featuresSubtitle: 'RunSmart combines AI coaching with real-time tracking to help you reach your running goals',
+    featuresSubtitle: 'CoachRunner combines AI coaching with real-time tracking to help you reach your running goals',
     features: {
       chat: {
         title: 'Chat with AI Coach',
@@ -469,11 +470,8 @@ export function ProfessionalLandingScreen({
         <div className="relative mx-auto max-w-7xl px-6 pt-10 pb-16">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-sm border border-black/5">
-                <img src="/images/runsmart-logo-1.png" alt="RunSmart" className="h-7 w-7 object-contain" />
-              </div>
               <div>
-                <div className="text-sm font-semibold tracking-wide">RunSmart</div>
+                <BrandLogo surface="light" className="w-40" />
                 <div className="text-xs text-foreground/60">{copy.earlyAccessBadge}</div>
               </div>
             </div>
@@ -758,15 +756,8 @@ export function ProfessionalLandingScreen({
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
             {/* Logo and tagline */}
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 bg-white/10 rounded-xl flex items-center justify-center">
-                <img
-                  src="/images/runsmart-logo-1.png"
-                  alt="RunSmart"
-                  className="h-6 w-6 object-contain"
-                />
-              </div>
               <div>
-                <p className="font-bold text-lg">RunSmart</p>
+                <BrandLogo surface="dark" className="w-40" />
                 <p className="text-sm text-white/60">{copy.footerTagline}</p>
               </div>
             </div>
@@ -789,7 +780,7 @@ export function ProfessionalLandingScreen({
           </div>
 
           <div className="mt-8 pt-8 border-t border-white/10 text-center text-sm text-white/50">
-            <p>© {new Date().getFullYear()} RunSmart. All rights reserved.</p>
+            <p>© {new Date().getFullYear()} CoachRunner. All rights reserved.</p>
           </div>
         </div>
       </footer>

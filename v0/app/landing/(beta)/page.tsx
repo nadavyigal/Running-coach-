@@ -2,32 +2,32 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
-  title: "RunSmart | Adaptive AI Running Coach",
+  title: "CoachRunner | Adaptive AI Running Coach",
   description:
-    "RunSmart adapts your training plan to how you feel so you stay consistent and improve safely.",
+    "CoachRunner adapts your training plan to how you feel so you stay consistent and improve safely.",
   alternates: {
     canonical: "/landing",
   },
   openGraph: {
-    title: "RunSmart | Adaptive AI Running Coach",
+    title: "CoachRunner | Adaptive AI Running Coach",
     description:
-      "RunSmart adapts your training plan to how you feel so you stay consistent and improve safely.",
+      "CoachRunner adapts your training plan to how you feel so you stay consistent and improve safely.",
     url: "/landing",
     type: "website",
     images: [
       {
-        url: "/images/runsmart-intro-bg.jpg",
+        url: "/og-image-1200x630.png",
         width: 1200,
         height: 630,
-        alt: "RunSmart app preview",
+        alt: "CoachRunner app preview",
       },
     ],
   },
   twitter: {
-    title: "RunSmart | Adaptive AI Running Coach",
+    title: "CoachRunner | Adaptive AI Running Coach",
     description:
-      "RunSmart adapts your training plan to how you feel so you stay consistent and improve safely.",
-    images: ["/images/runsmart-intro-bg.jpg"],
+      "CoachRunner adapts your training plan to how you feel so you stay consistent and improve safely.",
+    images: ["/og-image-1200x630.png"],
     card: "summary_large_image",
   },
 };

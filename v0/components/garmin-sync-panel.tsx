@@ -285,7 +285,7 @@ export function GarminSyncPanel({ userId, onReconnect, onDisconnect }: GarminSyn
             <div className="rounded-md border p-3">
               <div className="space-y-3">
                 <div>
-                  <p className="text-sm font-medium">{catalog?.syncName ?? "RunSmart Garmin Export Sync"}</p>
+                  <p className="text-sm font-medium">{catalog?.syncName ?? "CoachRunner Garmin Export Sync"}</p>
                   <p className="text-xs text-muted-foreground">
                     Sync Garmin-exported datasets from the last{" "}
                     {catalog?.ingestion?.lookbackDays ?? "several"} days using Garmin notification feeds.
@@ -434,7 +434,7 @@ export function GarminSyncPanel({ userId, onReconnect, onDisconnect }: GarminSyn
             </div>
 
             <div className="rounded-md border p-3 space-y-2">
-              <p className="text-sm font-medium">What Garmin can enable for RunSmart</p>
+              <p className="text-sm font-medium">What Garmin can enable for CoachRunner</p>
               {catalog?.availableToEnable?.length ? (
                 <div className="space-y-2">
                   {catalog.availableToEnable.map((item) => (

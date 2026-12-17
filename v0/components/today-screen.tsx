@@ -168,7 +168,7 @@ export function TodayScreen() {
     : "Be Among the First!"
   const registeredHeadline = accountShortName
     ? `Welcome back, ${accountShortName}`
-    : "RunSmart account active"
+    : "CoachRunner account active"
   const registeredEmail = authUser?.email ?? storedAuthEmail ?? localAuthEmail
   const isRegistered = Boolean(
     authUser ||
@@ -368,7 +368,7 @@ export function TodayScreen() {
       if (fallbackNotices.length > 0) {
         toast({
           title: 'Fallback data used',
-          description: fallbackNotices[0] ?? 'RunSmart used direct Garmin pull for missing webhook datasets.',
+          description: fallbackNotices[0] ?? 'CoachRunner used direct Garmin pull for missing webhook datasets.',
         })
       }
 
@@ -1268,7 +1268,7 @@ export function TodayScreen() {
       return {
         tone: "info" as const,
         title: "Checking device connection",
-        description: "RunSmart is checking whether Garmin should supply today's readiness data.",
+        description: "CoachRunner is checking whether Garmin should supply today's readiness data.",
         actionLabel: "Checking...",
         actionDisabled: true,
       }

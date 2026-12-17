@@ -24,7 +24,7 @@ describe('/privacy page', () => {
   it('distinguishes native account storage from browser-only data', () => {
     render(<PrivacyPolicy />)
     expect(screen.getByRole('heading', { name: 'Storage and service providers' })).toBeInTheDocument()
-    expect(screen.getByText(/Clearing browser data or uninstalling the app does not delete your RunSmart account/i)).toBeInTheDocument()
+    expect(screen.getByText(/Clearing browser data or uninstalling the app does not delete your CoachRunner account/i)).toBeInTheDocument()
     expect(screen.queryByText(/We do not maintain a central database/i)).not.toBeInTheDocument()
   })
 
@@ -38,7 +38,7 @@ describe('/privacy page', () => {
 
   it('discloses account-linked analytics and optional Health writes', () => {
     render(<PrivacyPolicy />)
-    expect(screen.getByText(/usage events can be linked to your RunSmart account/i)).toBeInTheDocument()
+    expect(screen.getByText(/usage events can be linked to your CoachRunner account/i)).toBeInTheDocument()
     expect(screen.getByText(/route, pause events and estimated active calories/i)).toBeInTheDocument()
     expect(screen.queryByText(/These tools do not access your personal health or activity data/i)).not.toBeInTheDocument()
   })

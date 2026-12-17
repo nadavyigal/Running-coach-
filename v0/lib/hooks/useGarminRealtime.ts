@@ -43,7 +43,7 @@ export function useGarminRealtime(userId: number | null) {
         if (imported > 0) {
           toast({
             title: 'New Garmin run synced',
-            description: 'Your latest Garmin Connect activity is now in RunSmart.',
+            description: 'Your latest Garmin Connect activity is now in CoachRunner.',
           })
         }
       } catch (error) {

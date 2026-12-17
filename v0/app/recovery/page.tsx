@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import RecoveryDashboard from "@/components/recovery-dashboard"
 
 export const metadata: Metadata = {
-  title: "Recovery Dashboard | RunSmart",
+  title: "Recovery Dashboard | CoachRunner",
   description: "Track your recovery score, sleep quality, HRV, and wellness data to optimize your training.",
 }
 

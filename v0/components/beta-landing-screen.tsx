@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/brand-logo"
 import { useMemo, useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,7 +55,7 @@ const COPY = {
     runSmartTagline: 'Your AI Running Coach',
     claimSpot: 'Claim Your Beta Spot',
     joinBeta: 'Join the Beta',
-    earlyAccess: 'Get exclusive early access to RunSmart',
+    earlyAccess: 'Get exclusive early access to CoachRunner',
     benefits: {
       title: 'Beta Pioneer Benefits',
       discount: '50% lifetime discount',
@@ -78,7 +79,7 @@ const COPY = {
       noCard: 'No credit card required • Cancel anytime',
     },
     welcome: {
-      title: 'Welcome to RunSmart! 🎉',
+      title: 'Welcome to CoachRunner! 🎉',
       subtitle: "You're all set. Let's create your personalized running plan...",
     },
     validation: {
@@ -104,7 +105,7 @@ const COPY = {
     runSmartTagline: 'המאמן החכם שלך לריצה',
     claimSpot: 'תפסו את המקום שלכם',
     joinBeta: 'הצטרפו לבטא',
-    earlyAccess: 'קבלו גישה מוקדמת בלעדית ל-RunSmart',
+    earlyAccess: 'קבלו גישה מוקדמת בלעדית ל-CoachRunner',
     benefits: {
       title: 'הטבות לחלוצי הבטא',
       discount: '50% הנחה לכל החיים',
@@ -128,7 +129,7 @@ const COPY = {
       noCard: 'ללא כרטיס אשראי • ניתן לבטל בכל עת',
     },
     welcome: {
-      title: '!ברוכים הבאים ל-RunSmart 🎉',
+      title: '!ברוכים הבאים ל-CoachRunner 🎉',
       subtitle: 'הכל מוכן. בואו ניצור את תוכנית הריצה האישית שלכם...',
     },
     validation: {
@@ -448,14 +449,7 @@ export function BetaLandingScreen({
           <div className="space-y-6">
             {/* Logo */}
             <div className="flex flex-col items-center">
-              <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-950/80 backdrop-blur-sm border border-emerald-400/30 shadow-[0_0_30px_rgba(16,185,129,0.3)]">
-                <img
-                  src="/images/runsmart-logo-1.png"
-                  alt="RunSmart"
-                  className="h-10 w-10 object-contain"
-                />
-              </div>
-              <h2 className="text-xl font-bold">RunSmart</h2>
+              <BrandLogo layout="stacked" surface="dark" className="w-32" />
               <p className="text-sm text-white/60">{copy.runSmartTagline}</p>
             </div>
 
@@ -508,13 +502,7 @@ export function BetaLandingScreen({
 
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-950/80 backdrop-blur-sm border border-emerald-400/30 shadow-[0_0_24px_rgba(16,185,129,0.2)]">
-                <img
-                  src="/images/runsmart-logo-1.png"
-                  alt="RunSmart"
-                  className="h-8 w-8 object-contain"
-                />
-              </div>
+              <BrandLogo layout="stacked" surface="dark" className="w-28" />
             </div>
             <h1 className="text-3xl font-bold mb-2">{copy.joinBeta}</h1>
             <p className="text-white/70">

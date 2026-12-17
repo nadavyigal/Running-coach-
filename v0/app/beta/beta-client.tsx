@@ -1,7 +1,7 @@
 "use client";
 
+import { BrandLogo } from "@/components/brand-logo"
 import { cloneElement, useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { CheckCircle2, Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -221,14 +221,14 @@ export default function BetaClient() {
       <div className="mx-auto w-full max-w-xl px-4 pb-16 pt-8 sm:pt-12">
         <header className="space-y-4">
           <div className="flex items-center gap-2">
-            <Image src="/icon-192x192.png" alt="" width={32} height={32} className="rounded-lg" />
-            <span className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">RunSmart beta</span>
+            <BrandLogo className="w-36" />
+            <span className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Beta</span>
           </div>
           <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
             When your week changes, your next run is still ready.
           </h1>
           <p className="text-base leading-relaxed text-muted-foreground">
-            RunSmart is a running coach app for iPhone. Set your race or target date. When you miss a run or your
+            CoachRunner is a running coach app for iPhone. Set your race or target date. When you miss a run or your
             week shifts, it gives you a next workout you can do.
           </p>
           <p className="text-base leading-relaxed">
@@ -366,7 +366,7 @@ export default function BetaClient() {
                     className="mt-1 h-5 w-5 shrink-0 accent-primary"
                   />
                   <span>
-                    I agree RunSmart can store these answers and email me about the beta.{" "}
+                    I agree CoachRunner can store these answers and email me about the beta.{" "}
                     <Link href="/privacy" className="underline underline-offset-2">
                       Privacy policy
                     </Link>

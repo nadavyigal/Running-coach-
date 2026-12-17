@@ -82,7 +82,7 @@ export default function ShareWeeklyClient({ week }: { week: string }) {
 
     const shareUrl = window.location.href
     const sharePayload = {
-      title: `RunSmart weekly recap: ${week}`,
+      title: `CoachRunner weekly recap: ${week}`,
       text: 'A weekly running recap built for accountability and momentum.',
       url: shareUrl,
     }
@@ -153,7 +153,7 @@ export default function ShareWeeklyClient({ week }: { week: string }) {
           <div className="space-y-2">
             <CardTitle>Progress sticks when the week is visible.</CardTitle>
             <CardDescription>
-              RunSmart turns training into a simple weekly loop: plan, run, review, repeat. This shared recap is one weekly check-in from that flow.
+              CoachRunner turns training into a simple weekly loop: plan, run, review, repeat. This shared recap is one weekly check-in from that flow.
             </CardDescription>
           </div>
         </CardHeader>
@@ -178,7 +178,7 @@ export default function ShareWeeklyClient({ week }: { week: string }) {
 
       <Card data-testid="weekly-share-card">
         <CardHeader>
-          <CardTitle>RunSmart Weekly Card</CardTitle>
+          <CardTitle>CoachRunner Weekly Card</CardTitle>
           <CardDescription>
             {report
               ? `${toDisplayDate(report.periodStart)} - ${toDisplayDate(report.periodEnd)} • Confidence: ${report.confidence}`

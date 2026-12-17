@@ -44,7 +44,7 @@ export async function GET(req: Request): Promise<Response> {
   const { searchParams } = new URL(req.url)
   const userId = (await getGarminAccountForAuthUser(auth.user.id))?.userId
   if (!userId) {
-    return NextResponse.json({ success: false, error: "RunSmart profile not found" }, { status: 404 })
+    return NextResponse.json({ success: false, error: "CoachRunner profile not found" }, { status: 404 })
   }
 
   const typeParam = searchParams.get("type")
@@ -104,7 +104,7 @@ export async function POST(req: Request): Promise<Response> {
 
   const userId = (await getGarminAccountForAuthUser(auth.user.id))?.userId
   if (!userId) {
-    return NextResponse.json({ error: "RunSmart profile not found" }, { status: 404 })
+    return NextResponse.json({ error: "CoachRunner profile not found" }, { status: 404 })
   }
 
   const insightType = parseInsightType(body.insightType ?? body.type)

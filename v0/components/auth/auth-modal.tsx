@@ -1,5 +1,6 @@
 'use client'
 
+import { BrandLogo } from "@/components/brand-logo"
 import { useState } from 'react'
 import {
   Dialog,
@@ -34,7 +35,8 @@ export function AuthModal({ open, onOpenChange, defaultTab = 'signup' }: AuthMod
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Welcome to RunSmart AI</DialogTitle>
+          <BrandLogo className="mx-auto w-40" />
+          <DialogTitle>Welcome to CoachRunner</DialogTitle>
           <DialogDescription>
             Create an account or log in to save your running data and access it from any device.
           </DialogDescription>

@@ -1,4 +1,4 @@
-# RunSmart - AI Running Coach
+# CoachRunner - AI Running Coach
 # Allow all search engines to crawl the site
 
 User-agent: *

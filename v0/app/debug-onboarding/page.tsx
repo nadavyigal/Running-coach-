@@ -4,7 +4,7 @@ import DebugOnboardingPage from './page-client'
 
 export const metadata: Metadata = {
   title: 'Onboarding Debug',
-  description: 'Inspect and troubleshoot RunSmart onboarding state.',
+  description: 'Inspect and troubleshoot CoachRunner onboarding state.',
   robots: {
     index: false,
     follow: false,

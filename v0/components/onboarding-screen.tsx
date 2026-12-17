@@ -893,7 +893,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
 
         // Show success toast
         toast({
-          title: "Welcome to Run-Smart! 🏃",
+          title: "Welcome to CoachRunner! 🏃",
           description: "Your personalized running journey begins now!",
         })
 

@@ -120,7 +120,7 @@ export function ShareBadgeModal({
 
   const shareOnTwitter = () => {
     if (shareableLink) {
-      const text = encodeURIComponent(`🏃‍♂️ I just earned the ${badgeName} badge! Check out my running achievement: ${shareableLink} #RunSmart #Running #Fitness`);
+      const text = encodeURIComponent(`🏃‍♂️ I just earned the ${badgeName} badge! Check out my running achievement: ${shareableLink} #CoachRunner #Running #Fitness`);
       window.open(`https://twitter.com/intent/tweet?text=${text}`, '_blank', 'width=550,height=420');
     }
   };
@@ -137,7 +137,7 @@ export function ShareBadgeModal({
       try {
         await navigator.share({
           title: `${badgeName} Badge Achievement`,
-          text: `I just earned the ${badgeName} badge in RunSmart!`,
+          text: `I just earned the ${badgeName} badge in CoachRunner!`,
           url: shareableLink,
         });
       } catch (err) {

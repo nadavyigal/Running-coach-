@@ -356,7 +356,7 @@ export function ProfileScreen() {
         title: 'Garmin re-sync started',
         description: result.activitiesImported > 0
           ? `Imported ${result.activitiesImported} Garmin activities.`
-          : 'RunSmart is draining queued Garmin data.',
+          : 'CoachRunner is draining queued Garmin data.',
       })
     } catch (err) {
       console.error('Garmin backfill failed:', err)
@@ -1101,7 +1101,7 @@ export function ProfileScreen() {
                   <div className="space-y-3">
                     <div>
                       <p className="text-sm font-semibold">Create an Account or Sign In</p>
-                      <p className="text-xs text-muted-foreground">Save your progress and access RunSmart from any device.</p>
+                      <p className="text-xs text-muted-foreground">Save your progress and access CoachRunner from any device.</p>
                     </div>
                     <div className="flex gap-2">
                       <Button
@@ -1562,7 +1562,7 @@ export function ProfileScreen() {
           <ReminderSettings />
 
           <div className="space-y-1 pb-4 text-center text-sm text-muted-foreground">
-            <p>Run-Smart v1.0.0</p>
+            <p>CoachRunner v1.0.0</p>
             <p>Runner identity and progress hub</p>
           </div>
         </>

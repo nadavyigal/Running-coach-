@@ -1,5 +1,5 @@
 /**
- * Email Sequence Automation for RunSmart
+ * Email Sequence Automation for CoachRunner
  *
  * Manages automated email campaigns for user activation, engagement, and retention.
  * Sequences are triggered based on user behavior and time-based rules.
@@ -7,7 +7,7 @@
  * @see V0/app/api/cron/email-sequences/route.ts for scheduled execution
  */
 
-import { sendEmail } from '../email'
+import { sendEmail, EMAIL_LOGO_HTML } from '../email'
 import { db } from '../db'
 import { logger } from '../logger'
 
@@ -81,8 +81,9 @@ const firstRunReminderSequence: SequenceConfig = {
               <td align="center" style="padding: 40px 0;">
                 <table role="presentation" style="width: 600px; max-width: 100%; background-color: #ffffff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
                   <tr>
-                    <td style="padding: 40px 40px 20px; text-align: center; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 8px 8px 0 0;">
-                      <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: bold;">🏃 Ready for Your First Run?</h1>
+                    <td style="padding: 32px 40px 16px; text-align: center; background-color: #FFF5F8; border-radius: 8px 8px 0 0;">
+                      ${EMAIL_LOGO_HTML}
+                      <h1 style="margin: 16px 0 0; color: #14183A; font-size: 28px; font-weight: bold;">Ready for Your First Run?</h1>
                     </td>
                   </tr>
 
@@ -91,15 +92,15 @@ const firstRunReminderSequence: SequenceConfig = {
                       <h2 style="margin: 0 0 20px; color: #1a1a1a; font-size: 22px;">Hi ${displayName},</h2>
 
                       <p style="margin: 0 0 16px; color: #4a4a4a; font-size: 16px; line-height: 1.6;">
-                        You joined RunSmart 3 days ago, but we noticed you haven't recorded your first run yet. Let's get you started!
+                        You joined CoachRunner 3 days ago, but we noticed you haven't recorded your first run yet. Let's get you started!
                       </p>
 
-                      <div style="background-color: #f0fdf4; padding: 20px; border-left: 4px solid #10b981; margin: 24px 0;">
-                        <p style="margin: 0 0 12px; color: #065f46; font-size: 16px; font-weight: 600;">
+                      <div style="background-color: #FFF5F8; padding: 20px; border-left: 4px solid #E03068; margin: 24px 0;">
+                        <p style="margin: 0 0 12px; color: #14183A; font-size: 16px; font-weight: 600;">
                           💡 Quick Start Guide
                         </p>
-                        <ol style="margin: 0; padding-left: 20px; color: #065f46; font-size: 15px; line-height: 1.8;">
-                          <li>Open the RunSmart app</li>
+                        <ol style="margin: 0; padding-left: 20px; color: #14183A; font-size: 15px; line-height: 1.8;">
+                          <li>Open the CoachRunner app</li>
                           <li>Tap the Record button (bottom center)</li>
                           <li>Start your run - we'll track everything!</li>
                           <li>Save your run when you're done</li>
@@ -111,7 +112,7 @@ const firstRunReminderSequence: SequenceConfig = {
                       </p>
 
                       <div style="text-align: center; margin: 32px 0;">
-                        <a href="${process.env.NEXT_PUBLIC_SITE_URL || 'https://runsmart.app'}/record" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                        <a href="${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.runsmart-ai.com'}/record" style="display: inline-block; padding: 14px 32px; background: #E03068; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
                           Record Your First Run
                         </a>
                       </div>
@@ -125,8 +126,8 @@ const firstRunReminderSequence: SequenceConfig = {
                   <tr>
                     <td style="padding: 20px 40px; background-color: #f9f9f9; border-radius: 0 0 8px 8px; text-align: center;">
                       <p style="margin: 0; color: #888888; font-size: 14px;">
-                        RunSmart AI Running Coach<br>
-                        <a href="${process.env.NEXT_PUBLIC_SITE_URL || 'https://runsmart.app'}" style="color: #10b981; text-decoration: none;">runsmart.app</a>
+                        CoachRunner AI Running Coach<br>
+                        <a href="${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.runsmart-ai.com'}" style="color: #E03068; text-decoration: none;">runsmart-ai.com</a>
                       </p>
                     </td>
                   </tr>
@@ -141,22 +142,22 @@ const firstRunReminderSequence: SequenceConfig = {
     const text = `
 Hi ${displayName},
 
-You joined RunSmart 3 days ago, but we noticed you haven't recorded your first run yet. Let's get you started!
+You joined CoachRunner 3 days ago, but we noticed you haven't recorded your first run yet. Let's get you started!
 
 💡 Quick Start Guide:
-1. Open the RunSmart app
+1. Open the CoachRunner app
 2. Tap the Record button (bottom center)
 3. Start your run - we'll track everything!
 4. Save your run when you're done
 
 Don't worry about distance or pace - even a short 5-minute jog counts! The hardest part is just getting started.
 
-Record Your First Run: ${process.env.NEXT_PUBLIC_SITE_URL || 'https://runsmart.app'}/record
+Record Your First Run: ${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.runsmart-ai.com'}/record
 
 "The secret of getting ahead is getting started." – Mark Twain
 
-RunSmart AI Running Coach
-runsmart.app
+CoachRunner AI Running Coach
+runsmart-ai.com
     `
 
     return {
@@ -201,6 +202,11 @@ const planActivationSequence: SequenceConfig = {
               <td align="center" style="padding: 40px 0;">
                 <table role="presentation" style="width: 600px; max-width: 100%; background-color: #ffffff; border-radius: 8px;">
                   <tr>
+                    <td style="padding: 32px 40px 0; text-align: center;">
+                      ${EMAIL_LOGO_HTML}
+                    </td>
+                  </tr>
+                  <tr>
                     <td style="padding: 40px;">
                       <h2 style="margin: 0 0 20px; color: #1a1a1a; font-size: 22px;">Hi ${displayName},</h2>
                       <p style="margin: 0 0 16px; color: #4a4a4a; font-size: 16px; line-height: 1.6;">
@@ -210,7 +216,7 @@ const planActivationSequence: SequenceConfig = {
                         Let's make this week count - your plan includes ${plan?.workouts?.length || 3} workouts that will help you build momentum.
                       </p>
                       <div style="text-align: center; margin: 32px 0;">
-                        <a href="${process.env.NEXT_PUBLIC_SITE_URL || 'https://runsmart.app'}/plan" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                        <a href="${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.runsmart-ai.com'}/plan" style="display: inline-block; padding: 14px 32px; background: #E03068; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
                           View My Plan
                         </a>
                       </div>
@@ -258,10 +264,11 @@ const reEngagementSequence: SequenceConfig = {
     return {
       subject: `We miss you, ${displayName}! Let's get back on track 💪`,
       html: `
+        ${EMAIL_LOGO_HTML}
         <p>Hi ${displayName},</p>
         <p>It's been a while since your last run. We understand life gets busy!</p>
-        <p>Your RunSmart plan is still here waiting for you. Even a short run today can help you rebuild momentum.</p>
-        <a href="${process.env.NEXT_PUBLIC_SITE_URL || 'https://runsmart.app'}">Let's Get Running Again</a>
+        <p>Your CoachRunner plan is still here waiting for you. Even a short run today can help you rebuild momentum.</p>
+        <a href="${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.runsmart-ai.com'}">Let's Get Running Again</a>
       `,
     }
   },

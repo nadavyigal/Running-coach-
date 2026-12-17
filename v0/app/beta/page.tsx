@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import BetaClient from "./beta-client";
 
-const TITLE = "Join the RunSmart beta";
+const TITLE = "Join the CoachRunner beta";
 const DESCRIPTION =
   "A running coach app for iPhone. When your week changes, your next run is still ready. Download the app and join the beta group.";
 
@@ -29,17 +29,17 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/images/runsmart-intro-bg.jpg",
+        url: "/og-image-1200x630.png",
         width: 1200,
         height: 630,
-        alt: "RunSmart app preview",
+        alt: "CoachRunner app preview",
       },
     ],
   },
   twitter: {
     title: TITLE,
     description: DESCRIPTION,
-    images: ["/images/runsmart-intro-bg.jpg"],
+    images: ["/og-image-1200x630.png"],
     card: "summary_large_image",
   },
 };

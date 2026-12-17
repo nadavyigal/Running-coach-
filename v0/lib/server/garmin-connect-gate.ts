@@ -1,5 +1,5 @@
 export const GARMIN_CONNECT_DISABLED_MESSAGE =
-  "Garmin sync is temporarily unavailable while we complete Garmin production approval. Existing activity data remains in RunSmart. We'll notify you when reconnection is available."
+  "Garmin sync is temporarily unavailable while we complete Garmin production approval. Existing activity data remains in CoachRunner. We'll notify you when reconnection is available."
 
 type GarminConnectEnv = {
   GARMIN_CONNECT_ENABLED?: string

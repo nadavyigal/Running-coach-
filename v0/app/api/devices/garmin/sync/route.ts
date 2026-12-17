@@ -28,7 +28,7 @@ import { blockGarminRoute } from '@/lib/server/garmin-route-guard'
 export const dynamic = 'force-dynamic'
 
 const GARMIN_MAX_WINDOW_SECONDS = 86400
-const SYNC_NAME = 'RunSmart Garmin Export Sync'
+const SYNC_NAME = 'CoachRunner Garmin Export Sync'
 const DEFAULT_INCREMENTAL_DAYS = 7
 const DEFAULT_ACTIVITY_SYNC_DAYS = 7
 const BACKFILL_DAILY_DAYS = 90
@@ -1097,7 +1097,7 @@ function buildCapabilities(params: {
     if (!permissionGranted) {
       reason = `Missing ${config.permission} permission.`
     } else if (!storeAvailable) {
-      reason = storeError ?? 'RunSmart Garmin webhook storage is not configured.'
+      reason = storeError ?? 'CoachRunner Garmin webhook storage is not configured.'
     } else if (rowCount === 0) {
       reason = `No Garmin export notifications received for this dataset in the last ${lookbackDays} days.`
     }
@@ -1122,7 +1122,7 @@ function buildCapabilities(params: {
     enabledForSync: false,
     supportedByRunSmart: false,
     reason: hasWorkoutImport
-      ? 'Permission granted, but RunSmart currently supports Garmin export import only.'
+      ? 'Permission granted, but CoachRunner currently supports Garmin export import only.'
       : 'Missing WORKOUT_IMPORT permission.',
   })
 
@@ -1428,7 +1428,7 @@ export async function runGarminSyncForUser(params: {
     const webhookEndpointHint = '/api/devices/garmin/webhook/<GARMIN_WEBHOOK_SECRET>'
 
     if (!ingestion.storeAvailable) {
-      notices.push(ingestion.storeError ?? 'RunSmart Garmin webhook storage is unavailable.')
+      notices.push(ingestion.storeError ?? 'CoachRunner Garmin webhook storage is unavailable.')
     }
 
     if (!permissions.includes('ACTIVITY_EXPORT')) {
@@ -1501,7 +1501,7 @@ export async function runGarminSyncForUser(params: {
           })
           activitiesForSync = fallbackResult.activities
           notices.push(
-            `Activity webhook feeds were empty, so RunSmart pulled ${fallbackResult.activities.length} activities directly from Garmin ${fallbackResult.source}.`
+            `Activity webhook feeds were empty, so CoachRunner pulled ${fallbackResult.activities.length} activities directly from Garmin ${fallbackResult.source}.`
           )
         } else if (!hasWebhookActivityRows) {
           notices.push(`No activities found from Garmin in the last ${options.activityLookbackDays} days.`)
@@ -1535,7 +1535,7 @@ export async function runGarminSyncForUser(params: {
         if (cachedActivities.length > 0) {
           activitiesForSync = cachedActivities
           notices.push(
-            `Webhook feeds were empty, so RunSmart imported ${cachedActivities.length} cached Garmin activities from analytics storage (${cachedLookbackDays}-day window).`
+            `Webhook feeds were empty, so CoachRunner imported ${cachedActivities.length} cached Garmin activities from analytics storage (${cachedLookbackDays}-day window).`
           )
         }
       } catch (cachedReadError) {
@@ -1592,7 +1592,7 @@ export async function runGarminSyncForUser(params: {
           usedFallbackDatasets.push('dailies')
           missingDatasetsSet.delete('dailies')
           notices.push(
-            `Daily wellness webhook feeds were empty, so RunSmart pulled ${fallbackDailies.dailies.length} daily summaries directly from Garmin ${fallbackDailies.source}.`
+            `Daily wellness webhook feeds were empty, so CoachRunner pulled ${fallbackDailies.dailies.length} daily summaries directly from Garmin ${fallbackDailies.source}.`
           )
         } else {
           missingDatasetsSet.add('dailies')
@@ -1652,7 +1652,7 @@ export async function runGarminSyncForUser(params: {
           usedFallbackDatasets.push('sleeps')
           missingDatasetsSet.delete('sleeps')
           notices.push(
-            `Sleep webhook feeds were empty, so RunSmart pulled ${fallbackSleep.sleep.length} sleep summaries directly from Garmin ${fallbackSleep.source}.`
+            `Sleep webhook feeds were empty, so CoachRunner pulled ${fallbackSleep.sleep.length} sleep summaries directly from Garmin ${fallbackSleep.source}.`
           )
         } else {
           missingDatasetsSet.add('sleeps')

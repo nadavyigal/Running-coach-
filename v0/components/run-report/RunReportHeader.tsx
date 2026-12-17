@@ -74,7 +74,7 @@ export function RunReportHeader({
             </span>
           ) : (
             <span className="flex items-center gap-1.5 bg-[#40DCBE]/10 border border-[#40DCBE]/25 text-[#40DCBE] text-xs font-bold px-3 py-1.5 rounded-full">
-              <Activity className="w-3.5 h-3.5" /> RunSmart GPS
+              <Activity className="w-3.5 h-3.5" /> CoachRunner GPS
             </span>
           )}
 
@@ -112,7 +112,7 @@ export function RunReportHeader({
           </Badge>
         ) : (
           <Badge variant="secondary" className="bg-primary/10 text-primary border-transparent gap-1">
-            <Activity className="w-3 h-3" /> RunSmart
+            <Activity className="w-3 h-3" /> CoachRunner
           </Badge>
         )}
 

@@ -24,7 +24,7 @@ const dmMono = DM_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'RunSmart v2 — iOS Preview',
+  title: 'CoachRunner v2 — iOS Preview',
   description: 'New Forest Intelligence design — preview before swap',
 };
 

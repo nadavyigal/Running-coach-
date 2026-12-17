@@ -575,7 +575,7 @@ describe('/api/devices/garmin/sync', () => {
     })
     expect(
       body.notices.some((notice: string) =>
-        notice.includes('RunSmart pulled 1 activities directly from Garmin wellness-backfill')
+        notice.includes('CoachRunner pulled 1 activities directly from Garmin wellness-backfill')
       )
     ).toBe(true)
   })
@@ -647,7 +647,7 @@ describe('/api/devices/garmin/sync', () => {
     })
     expect(
       body.notices.some((notice: string) =>
-        notice.includes('RunSmart pulled 1 sleep summaries directly from Garmin sleep-upload')
+        notice.includes('CoachRunner pulled 1 sleep summaries directly from Garmin sleep-upload')
       )
     ).toBe(true)
   })
@@ -722,7 +722,7 @@ describe('/api/devices/garmin/sync', () => {
     })
     expect(
       body.notices.some((notice: string) =>
-        notice.includes('RunSmart pulled 1 daily summaries directly from Garmin dailies-upload')
+        notice.includes('CoachRunner pulled 1 daily summaries directly from Garmin dailies-upload')
       )
     ).toBe(true)
   })
@@ -813,7 +813,7 @@ describe('/api/devices/garmin/sync', () => {
     ).toBe(true)
     expect(
       body.notices.some((notice: string) =>
-        notice.includes('Webhook feeds were empty, so RunSmart imported 1 cached Garmin activities')
+        notice.includes('Webhook feeds were empty, so CoachRunner imported 1 cached Garmin activities')
       )
     ).toBe(true)
     expect(

@@ -92,7 +92,7 @@ describe('/garmin/callback page', () => {
 
     render(<GarminCallbackPage />)
 
-    expect(await screen.findByText(/Could not load your RunSmart profile on this device/)).toBeTruthy()
+    expect(await screen.findByText(/Could not load your CoachRunner profile on this device/)).toBeTruthy()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(screen.queryByText('Connection completed successfully.')).toBeNull()
   })

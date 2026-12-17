@@ -4,7 +4,7 @@ import DebugPage from './page-client'
 
 export const metadata: Metadata = {
   title: 'Debug',
-  description: 'Developer tools for debugging RunSmart in development.',
+  description: 'Developer tools for debugging CoachRunner in development.',
   robots: {
     index: false,
     follow: false,

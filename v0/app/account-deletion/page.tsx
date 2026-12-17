@@ -3,8 +3,8 @@ import { ArrowLeft, AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 export const metadata = {
-  title: 'Account Deletion – RunSmart',
-  description: 'Request deletion of your RunSmart account and data.',
+  title: 'Account Deletion – CoachRunner',
+  description: 'Request deletion of your CoachRunner account and data.',
 }
 
 export default function AccountDeletionPage() {
@@ -18,7 +18,7 @@ export default function AccountDeletionPage() {
           </Link>
         </Button>
         <h1 className="text-3xl font-bold tracking-tight mb-2">Account Deletion</h1>
-        <p className="text-muted-foreground">Request deletion of your RunSmart account and all associated data.</p>
+        <p className="text-muted-foreground">Request deletion of your CoachRunner account and all associated data.</p>
       </header>
 
       <div className="prose prose-slate dark:prose-invert max-w-none space-y-8">
@@ -28,7 +28,7 @@ export default function AccountDeletionPage() {
             <div>
               <p className="font-semibold text-destructive">This action is permanent and cannot be undone.</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Deleting your account removes all your training plans, workout history, and personal data from RunSmart.
+                Deleting your account removes all your training plans, workout history, and personal data from CoachRunner.
               </p>
             </div>
           </div>
@@ -39,7 +39,7 @@ export default function AccountDeletionPage() {
 
           <h3 className="font-semibold mb-2">Option 1: Delete from within the app (recommended)</h3>
           <ol className="list-decimal pl-5 space-y-2 text-muted-foreground">
-            <li>Open RunSmart on your iPhone</li>
+            <li>Open CoachRunner on your iPhone</li>
             <li>Tap the <strong className="text-foreground">Profile</strong> tab</li>
             <li>Tap <strong className="text-foreground">Account</strong></li>
             <li>Tap <strong className="text-foreground">Request Account Deletion</strong></li>
@@ -52,7 +52,7 @@ export default function AccountDeletionPage() {
             <a href="mailto:support@runsmart-ai.com?subject=Account%20Deletion%20Request" className="text-primary underline underline-offset-4">
               support@runsmart-ai.com
             </a>{' '}
-            from the email address associated with your RunSmart account. Include &quot;Account Deletion Request&quot; in
+            from the email address associated with your CoachRunner account. Include &quot;Account Deletion Request&quot; in
             the subject line. We will process your request within 30 days.
           </p>
         </section>
@@ -63,14 +63,14 @@ export default function AccountDeletionPage() {
             <li>Your account credentials and profile information</li>
             <li>All training plans and workout history</li>
             <li>Goal settings and coaching preferences</li>
-            <li>Route history and GPS data stored in RunSmart</li>
+            <li>Route history and GPS data stored in CoachRunner</li>
             <li>AI coaching conversation history</li>
           </ul>
 
           <h3 className="font-semibold mb-2 mt-4">What is not affected</h3>
           <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
             <li>
-              Data stored directly in Apple Health — RunSmart does not delete data you have written to HealthKit.
+              Data stored directly in Apple Health — CoachRunner does not delete data you have written to HealthKit.
               Manage that via the Health app.
             </li>
             <li>Data held by third-party services (e.g., Garmin Connect) that you connected separately.</li>

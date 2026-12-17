@@ -16,7 +16,7 @@ describe('Garmin connect gate', () => {
 
   it('keeps the required disabled message stable', () => {
     expect(GARMIN_CONNECT_DISABLED_MESSAGE).toBe(
-      "Garmin sync is temporarily unavailable while we complete Garmin production approval. Existing activity data remains in RunSmart. We'll notify you when reconnection is available."
+      "Garmin sync is temporarily unavailable while we complete Garmin production approval. Existing activity data remains in CoachRunner. We'll notify you when reconnection is available."
     )
   })
 })

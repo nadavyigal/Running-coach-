@@ -72,8 +72,8 @@ export function ShareWeeklyButton({ week, userId, className }: ShareWeeklyButton
 
     const absoluteUrl = new URL(href, window.location.origin).toString()
     const sharePayload = {
-      title: 'My RunSmart weekly recap',
-      text: 'See how my training week went in RunSmart.',
+      title: 'My CoachRunner weekly recap',
+      text: 'See how my training week went in CoachRunner.',
       url: absoluteUrl,
     }
 

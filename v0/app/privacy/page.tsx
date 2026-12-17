@@ -17,7 +17,7 @@ export default function PrivacyPolicy() {
         <section>
           <h2 className="text-xl font-semibold mb-3">Information we handle</h2>
           <p>
-            RunSmart provides running plans, run recording, activity history and coaching through its website and iOS app.
+            CoachRunner provides running plans, run recording, activity history and coaching through its website and iOS app.
             Depending on the features you use, we handle account identifiers, email and name; running goals and preferences;
             training plans; completed activities; and messages and feedback you send to the coach.
           </p>
@@ -37,7 +37,7 @@ export default function PrivacyPolicy() {
             your device. A calorie value is an estimate, not a measurement of energy expenditure.
           </p>
           <p>
-            With separate write permission, RunSmart saves completed RunSmart runs to Apple Health, including their
+            With separate write permission, CoachRunner saves completed CoachRunner runs to Apple Health, including their
             route, pause events and estimated active calories when available. You can manage Health access in Apple
             Health or iOS Settings. Declining optional Health access does not require you to connect another service.
           </p>
@@ -47,14 +47,14 @@ export default function PrivacyPolicy() {
           <h2 className="text-xl font-semibold mb-3">Garmin Connect data</h2>
           <p>
             New Garmin connections are currently unavailable. Previously authorized activity and wellness data may remain
-            in your RunSmart history. Depending on the device and permissions originally granted, that data can include
+            in your CoachRunner history. Depending on the device and permissions originally granted, that data can include
             timestamps, distance, duration, pace, elevation, GPS routes, heart rate, HRV, sleep, stress, body battery,
-            steps and training metrics. RunSmart uses this history for coaching, progress and recovery information.
+            steps and training metrics. CoachRunner uses this history for coaching, progress and recovery information.
             Garmin activity and wellness data may be processed by OpenAI when you request AI coaching or Garmin insights.
           </p>
           <p>
             Disconnecting an existing integration stops future synchronization; it does not by itself delete activity
-            history already stored in RunSmart. Contact support if you need help removing previously imported data.
+            history already stored in CoachRunner. Contact support if you need help removing previously imported data.
           </p>
         </section>
 
@@ -68,7 +68,7 @@ export default function PrivacyPolicy() {
             notes in the current iOS app, are stored only on the device.
           </p>
           <p>
-            Clearing browser data or uninstalling the app does not delete your RunSmart account or information stored
+            Clearing browser data or uninstalling the app does not delete your CoachRunner account or information stored
             by backend services. Local-only information can be lost when you clear storage or remove the app.
           </p>
         </section>
@@ -78,7 +78,7 @@ export default function PrivacyPolicy() {
           <p>
             We use information to operate your account, record and display activities, generate training plans,
             calculate running and recovery information, answer coaching requests, and understand reliability and feature
-            usage. AI features send the relevant messages and training context to RunSmart&apos;s backend and AI service
+            usage. AI features send the relevant messages and training context to CoachRunner&apos;s backend and AI service
             providers, including OpenAI. This can include activity and wellness context used for the requested coaching.
             Do not include information in a coach message that you do not want processed for that purpose.
           </p>
@@ -88,7 +88,7 @@ export default function PrivacyPolicy() {
           <h2 className="text-xl font-semibold mb-3">Sharing a run</h2>
           <p>
             Sharing is optional. A share image contains run statistics; including a route map is off by default. When
-            you turn the map on, RunSmart removes the first and last 200 metres of the route and points near those
+            you turn the map on, CoachRunner removes the first and last 200 metres of the route and points near those
             endpoints. Short routes may not offer a map. This reduces exposure around the start and finish, but is
             not a guarantee of anonymity: the remaining route or other visible details may identify a place or person.
           </p>
@@ -101,9 +101,9 @@ export default function PrivacyPolicy() {
         <section>
           <h2 className="text-xl font-semibold mb-3">Usage analytics</h2>
           <p>
-            RunSmart uses PostHog for native app usage and reliability analytics. Events can include app version and
+            CoachRunner uses PostHog for native app usage and reliability analytics. Events can include app version and
             build, screens and features used, operational outcomes, and run statistics such as distance, duration, pace
-            and workout type. After sign-in, usage events can be linked to your RunSmart account. These analytics are
+            and workout type. After sign-in, usage events can be linked to your CoachRunner account. These analytics are
             not described as wholly anonymous. The website may also use its configured usage analytics, including
             Google Analytics. The native app does not use this information to track you across other companies&apos;
             apps or websites for advertising.
@@ -113,7 +113,7 @@ export default function PrivacyPolicy() {
         <section>
           <h2 className="text-xl font-semibold mb-3">Beta registration</h2>
           <p>
-            If you submit the beta registration form, RunSmart stores your name, email, optional LinkedIn profile,
+            If you submit the beta registration form, CoachRunner stores your name, email, optional LinkedIn profile,
             country, running goals and answers, referral source and consent in a Google Sheet managed by the founder.
             We use these answers to organize the beta and email you about participation. Registering does not create
             an app account or automatically grant beta access. Contact support to request removal of your registration.
@@ -127,7 +127,7 @@ export default function PrivacyPolicy() {
             whether to include a map when sharing. Use the account deletion control in the native app&apos;s Profile
             settings to delete your account through the backend. Clearing browser storage or resetting local data removes
             the local copy, not server-side account information. Information already shared with another person or
-            service is not removed by deleting your RunSmart account. Contact support for help with access or deletion.
+            service is not removed by deleting your CoachRunner account. Contact support for help with access or deletion.
           </p>
         </section>
 

@@ -24,9 +24,9 @@ const siteUrl =
 
 const metadataBase = new URL(siteUrl)
 
-const defaultTitle = 'RunSmart - Your AI Running Coach'
+const defaultTitle = 'CoachRunner - Your AI Running Coach'
 const defaultDescription =
-  'RunSmart is an AI running coach that builds personalized training plans, tracks workouts, and helps you stay consistent.'
+  'CoachRunner is an AI running coach that builds personalized training plans, tracks workouts, and helps you stay consistent.'
 
 const schemaOrgJsonLd = {
   '@context': 'https://schema.org',
@@ -34,18 +34,18 @@ const schemaOrgJsonLd = {
     {
       '@type': 'Organization',
       '@id': `${metadataBase.origin}/#organization`,
-      name: 'RunSmart',
+      name: 'CoachRunner',
       url: metadataBase.origin,
       logo: {
         '@type': 'ImageObject',
-        url: new URL('/icon-512x512.png', metadataBase).toString(),
+        url: new URL('/icon-512.png', metadataBase).toString(),
       },
     },
     {
       '@type': 'WebSite',
       '@id': `${metadataBase.origin}/#website`,
       url: metadataBase.origin,
-      name: 'RunSmart',
+      name: 'CoachRunner',
       description: defaultDescription,
       publisher: {
         '@id': `${metadataBase.origin}/#organization`,
@@ -55,12 +55,12 @@ const schemaOrgJsonLd = {
     {
       '@type': 'WebApplication',
       '@id': `${metadataBase.origin}/#app`,
-      name: 'RunSmart',
+      name: 'CoachRunner',
       url: metadataBase.origin,
       applicationCategory: 'HealthApplication',
       operatingSystem: 'Web',
       description: defaultDescription,
-      image: new URL('/icon-512x512.png', metadataBase).toString(),
+      image: new URL('/icon-512.png', metadataBase).toString(),
       inLanguage: 'en',
     },
   ],
@@ -88,12 +88,12 @@ export default function RootLayout({
             <meta property="og:title" content={defaultTitle} />
             <meta property="og:description" content={defaultDescription} />
             <meta property="og:url" content={siteUrl} />
-            <meta property="og:site_name" content="RunSmart" />
+            <meta property="og:site_name" content="CoachRunner" />
             <meta property="og:type" content="website" />
             {process.env.NEXT_PUBLIC_FB_APP_ID && (
               <meta property="fb:app_id" content={process.env.NEXT_PUBLIC_FB_APP_ID} />
             )}
-            <meta property="og:image" content={`${siteUrl}/api/og`} />
+            <meta property="og:image" content={`${siteUrl}/og-image-1200x630.png`} />
             <meta property="og:image:width" content="1200" />
             <meta property="og:image:height" content="630" />
             <meta property="og:image:type" content="image/png" />
@@ -101,7 +101,7 @@ export default function RootLayout({
             <meta name="twitter:card" content="summary_large_image" />
             <meta name="twitter:title" content={defaultTitle} />
             <meta name="twitter:description" content={defaultDescription} />
-            <meta name="twitter:image" content={`${siteUrl}/api/og`} />
+            <meta name="twitter:image" content={`${siteUrl}/og-image-1200x630.png`} />
             <meta name="twitter:image:width" content="1200" />
             <meta name="twitter:image:height" content="630" />
             <meta
@@ -113,10 +113,9 @@ export default function RootLayout({
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
         <meta name="theme-color" content="#ffffff" />
 
-        <link rel="icon" href="/favicon.ico" />
-        <link rel="icon" type="image/png" sizes="192x192" href="/icon-192x192.png" />
-        <link rel="icon" type="image/png" sizes="512x512" href="/icon-512x512.png" />
-        <link rel="apple-touch-icon" href="/icon-192x192.png" />
+        <link rel="icon" href="/favicon.ico" sizes="32x32" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

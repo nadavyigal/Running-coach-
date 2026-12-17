@@ -70,7 +70,6 @@
     "app/(experimental)/**",
     "app/(share)/**",
     "app/devices/**",
-    "app/page-backup.tsx",
     "components/challenge-picker.tsx",
     "components/find-my-route-modal.tsx",
     "components/heart-rate-zones-config.tsx",

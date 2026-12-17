@@ -1,5 +1,6 @@
 'use client'
 
+import { BrandLogo } from "@/components/brand-logo"
 import { useState, FormEvent, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -106,7 +107,7 @@ export default function ResetPasswordPage() {
           <CheckCircle2 className="mx-auto h-16 w-16 text-green-500" />
           <h1 className="text-2xl font-bold">Password Updated!</h1>
           <p className="text-muted-foreground">
-            Your password has been changed. Redirecting you to RunSmart…
+            Your password has been changed. Redirecting you to CoachRunner…
           </p>
         </div>
       </div>
@@ -117,9 +118,10 @@ export default function ResetPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div className="w-full max-w-sm space-y-6">
         <div className="space-y-1 text-center">
+          <BrandLogo layout="stacked" className="mx-auto w-28" />
           <h1 className="text-2xl font-bold">Set New Password</h1>
           <p className="text-sm text-muted-foreground">
-            Enter a new password for your RunSmart account.
+            Enter a new password for your CoachRunner account.
           </p>
         </div>
 
@@ -190,7 +192,7 @@ export default function ResetPasswordPage() {
                 className="text-sm text-primary hover:underline"
                 onClick={() => router.push('/')}
               >
-                Cancel — go to RunSmart
+                Cancel — go to CoachRunner
               </button>
             </div>
           </form>
@@ -201,9 +203,9 @@ export default function ResetPasswordPage() {
         ) : (
           <div className="space-y-3 text-center">
             <p className="text-sm text-muted-foreground">
-              Return to RunSmart and use &ldquo;Forgot password?&rdquo; to request a fresh link.
+              Return to CoachRunner and use &ldquo;Forgot password?&rdquo; to request a fresh link.
             </p>
-            <Button onClick={() => router.push('/')}>Go to RunSmart</Button>
+            <Button onClick={() => router.push('/')}>Go to CoachRunner</Button>
           </div>
         )}
       </div>

@@ -108,7 +108,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: 'RunSmart profile not found',
+          error: 'CoachRunner profile not found',
         },
         { status: 404 }
       )
@@ -123,7 +123,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: 'RunSmart profile is not compatible with Garmin OAuth ownership',
+          error: 'CoachRunner profile is not compatible with Garmin OAuth ownership',
         },
         { status: 409 }
       )

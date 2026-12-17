@@ -48,7 +48,7 @@ export async function mirrorRecentGarminRunsToDexie(userId: number): Promise<num
   }
 
   if (!response.ok || payload.success === false) {
-    throw new Error(payload.error ?? 'Failed to load Garmin runs from RunSmart')
+    throw new Error(payload.error ?? 'Failed to load Garmin runs from CoachRunner')
   }
 
   const remoteRows = (payload.runs ?? []).filter(
