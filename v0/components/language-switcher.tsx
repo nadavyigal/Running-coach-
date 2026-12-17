@@ -37,11 +37,11 @@ export function LanguageSwitcher({
   const buttonStyles = {
     default: {
       idle: 'border-gray-300 text-gray-600 hover:text-gray-800 hover:border-gray-400',
-      active: 'border-emerald-500 text-emerald-600 font-medium',
+      active: 'border-primary text-primary font-medium',
     },
     dark: {
       idle: 'border-white/10 text-white/60 hover:text-white/90 hover:border-white/20',
-      active: 'border-emerald-400 text-emerald-400 font-medium',
+      active: 'border-primary text-primary font-medium',
     },
   }
 
