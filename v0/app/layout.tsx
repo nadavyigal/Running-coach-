@@ -13,15 +13,13 @@ import { DataProvider } from '@/contexts/DataContext'
 import { AuthProvider } from '@/lib/auth-context'
 import { GarminDeepLinkListener } from '@/components/garmin-deep-link-listener'
 import { usePathname } from 'next/navigation'
-import { APP_STORE_URL } from '@/lib/site-url'
+import { APP_STORE_URL, SITE_URL } from '@/lib/site-url'
 
 // Modern Athletic typography system
 // English: Inter for display and body
 // Hebrew: Heebo for display and body
 
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000')
+const siteUrl = SITE_URL
 
 const metadataBase = new URL(siteUrl)
 

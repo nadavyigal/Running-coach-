@@ -9,8 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { whenPosthogReady } from "@/lib/analytics-identity";
+import { APP_STORE_URL } from "@/lib/site-url";
 
-const APP_STORE_URL = "https://apps.apple.com/us/app/coachrunner-ai-running-coach/id6768297840";
 
 const GOAL_OPTIONS = [
   { value: "race", label: "Race or target date" },
