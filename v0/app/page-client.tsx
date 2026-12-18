@@ -9,6 +9,7 @@
 	import { SyncService } from '@/lib/sync/sync-service';
 	import { useAuth } from '@/lib/auth-context';
 import { RunRecoveryModal } from '@/components/run-recovery-modal';
+import { HomepageIntro } from '@/components/homepage-intro';
 import { RecordingCheckpointService } from '@/lib/recording-checkpoint';
 import type { ActiveRecordingSession } from '@/lib/db';
 
@@ -693,11 +694,15 @@ export default function RunSmartApp() {
 
   logger.log('🎭 Current screen:', currentScreen, 'Onboarding complete:', isOnboardingComplete, 'Loading:', isLoading, 'Error:', hasError)
 
-  // Show consistent loading state to prevent hydration mismatch
-  if (!mounted || isLoading) {
-    if (isLoading) {
-      logger.log('⏳ Showing loading state...')
-    }
+  // Server render and first client render: crawlable intro (identical on both, so no
+  // hydration mismatch). After mount, a plain spinner while the app initializes, so
+  // returning users don't see marketing copy on every launch.
+  if (!mounted) {
+    return <HomepageIntro />
+  }
+
+  if (isLoading) {
+    logger.log('⏳ Showing loading state...')
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
