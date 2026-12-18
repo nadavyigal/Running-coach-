@@ -6,7 +6,7 @@ import { BetaLandingScreen } from "@/components/beta-landing-screen";
 const LEGAL_LINKS = {
   privacyHref: "/privacy",
   termsHref: "/terms",
-  contactEmail: "firstname.lastname@runsmart-ai.com",
+  contactEmail: "support@runsmart-ai.com",
 };
 
 export default function LandingBetaClient() {

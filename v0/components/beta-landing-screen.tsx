@@ -37,7 +37,7 @@ interface BetaLandingScreenProps {
 const DEFAULT_LEGAL_LINKS = {
   privacyHref: "/privacy",
   termsHref: "/terms",
-  contactEmail: "firstname.lastname@runsmart-ai.com",
+  contactEmail: "support@runsmart-ai.com",
 };
 
 const COPY = {

@@ -1,0 +1,20 @@
+# CoachRunner
+
+> CoachRunner is an AI running coach app for iPhone, for beginner and returning runners. No watch required.
+
+## What it does
+- Today: the next run, why it fits today, and a route suggestion
+- A week-by-week plan that adjusts to the runs you actually complete
+- GPS run recording on the phone, with pause and resume
+- A plain-language debrief after each run, and route comparisons
+- Training chat that uses your plan and recent runs
+- Optional Apple Health data for readiness and history
+- Running coaches can invite runners with a code, change their plans and see their runs
+
+## Price
+- Free during early access (App Store: Free)
+
+## Links
+- App Store: https://apps.apple.com/us/app/coachrunner-ai-running-coach/id6768297840
+- Website: https://runsmart-ai.com/
+- Support: support@runsmart-ai.com
