@@ -75,3 +75,6 @@ docs/garmin-application/runsmart-garmin-screenshots-ios-*.zip
 
 # Per-machine Claude Code dev-server config; not shared.
 .claude/launch.json
+
+# Claude Code per-machine permissions (never commit; holds broad allow rules)
+.claude/settings.local.json
