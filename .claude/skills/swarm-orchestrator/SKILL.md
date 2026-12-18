@@ -23,7 +23,7 @@ teams with shared task lists, inter-agent messaging, and coordinated workflows.
 - Any task where coordination overhead is justified by parallel speedup
 
 ## Prerequisites
-- `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in settings (already configured)
+- `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in the committed `.claude/settings.json` (already configured)
 - Opus 4.6 model for team lead (maximizes planning quality)
 - Sonnet for teammates when speed > depth (cost optimization)
 

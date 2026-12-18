@@ -1,3 +1,12 @@
+# 2026-12-18: Agent settings follow-up (web)
+
+Current Phase: Wave 1 safety rules done; main protected; #225 merged; agent-teams flag follow-up PR #227 open.
+Active Story: Share CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS in committed .claude/settings.json; fix two skill docs.
+Next Recommended Story: Wave 2 of the Claude Code improvement plan: scripts/check.sh and REVIEW.md here.
+Blockers: PR #227 needs one AI review and founder yes to merge (merge ships the live site).
+Last Validation: settings.json valid JSON (jq); diff 3 files, no app code.
+Last Updated: 2026-12-18
+
 # 2026-12-18: AEO Phase 1, Story B homepage text (web)
 
 Current Phase: Story A live (PR #224 merged); Story B PR open on aeo/phase1-ssr-homepage, unmerged.

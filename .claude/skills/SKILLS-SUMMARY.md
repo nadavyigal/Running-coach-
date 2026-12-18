@@ -107,8 +107,8 @@ multi-agent workflows. Enabled via `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`.
 
 ## Configuration
 
-### Settings (`.claude/settings.local.json`)
-- Agent Teams: `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
+### Settings
+- Agent Teams: `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in the committed `.claude/settings.json`, so every clone gets it. Agent Teams runs only in interactive sessions (noninteractive SDK sessions keep ordinary subagents), and the flag changes named-subagent delegation and can raise token use: start a team deliberately. `.claude/settings.local.json` is per machine and not committed.
 - Playwright browser automation enabled
 - Supabase MCP server enabled
 
