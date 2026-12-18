@@ -70,9 +70,8 @@ export function HomepageIntro() {
         <h3>Can my running coach use it with me?</h3>
         <p>Yes. Your coach sends you an invite code, and the plan they set shows up in your app.</p>
 
-        <p>
-          <a href={APP_STORE_URL}>Download CoachRunner on the App Store</a>
-        </p>
+        {/* Plain text, not a link: a link here would be focusable while invisible. */}
+        <p>Download CoachRunner on the App Store: {APP_STORE_URL}</p>
       </section>
     </div>
   )
