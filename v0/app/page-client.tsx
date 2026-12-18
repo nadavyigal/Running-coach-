@@ -9,6 +9,7 @@
 	import { SyncService } from '@/lib/sync/sync-service';
 	import { useAuth } from '@/lib/auth-context';
 import { RunRecoveryModal } from '@/components/run-recovery-modal';
+import { HomepageIntro } from '@/components/homepage-intro';
 import { RecordingCheckpointService } from '@/lib/recording-checkpoint';
 import type { ActiveRecordingSession } from '@/lib/db';
 
@@ -698,15 +699,7 @@ export default function RunSmartApp() {
     if (isLoading) {
       logger.log('⏳ Showing loading state...')
     }
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading CoachRunner...</p>
-          <p className="mt-2 text-sm text-gray-500">This may take a few seconds</p>
-        </div>
-      </div>
-    )
+    return <HomepageIntro />
   }
 
   if (safeMode) {

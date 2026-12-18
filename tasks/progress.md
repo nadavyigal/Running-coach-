@@ -1,3 +1,12 @@
+# 2026-12-18: AEO Phase 1, Story B homepage text (web)
+
+Current Phase: Story A live (PR #224 merged); Story B PR open on aeo/phase1-ssr-homepage, unmerged.
+Active Story: Server-rendered homepage intro (1,730 chars raw text) and landing copy without lifetime discount, spots, recovery card.
+Next Recommended Story: iOS 1.3.2 store copy without "RunSmart", then rating prompt after 3rd run.
+Blockers: Founder yes to merge (merge ships the live site).
+Last Validation: type-check, lint 0 errors, build pass; local build: /, /join, AASA, llms.txt 200.
+Last Updated: 2026-12-18
+
 # 2026-12-18: AEO Phase 1, Story A crawlability (web)
 
 Current Phase: PR open on aeo/phase1-crawlability, unmerged.

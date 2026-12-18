@@ -13,6 +13,7 @@ import {
   Award,
   Calendar,
   Heart,
+  MapPin,
   MessageSquare,
   Target,
   Trophy,
@@ -55,7 +56,7 @@ const COPY = {
     socialProof: {
       plans: 'AI-Powered Plans',
       tracking: 'Real-Time Tracking',
-      spots: 'Limited spots available',
+      spots: 'No watch required',
     },
     ctaPrimary: 'Get Started Free',
     ctaExisting: 'I already have an account',
@@ -80,7 +81,7 @@ const COPY = {
     },
     benefitsTitle: 'Beta Pioneer Benefits:',
     benefits: {
-      discount: '50% lifetime discount',
+      discount: 'Free during early access',
       badge: 'Exclusive Beta Pioneer badge',
       support: 'Priority support from the team',
     },
@@ -119,9 +120,8 @@ const COPY = {
         description: 'Plans that evolve with you — automatically adjusting to your progress, feedback, and schedule',
       },
       recovery: {
-        title: 'Recovery & Injury Prevention',
-        description:
-          'Smart recovery tracking using sleep, HRV, and wellness data to keep you healthy and running strong',
+        title: 'Runs Recorded on Your Phone',
+        description: 'GPS records your pace, distance and route on your iPhone. No watch required.',
       },
       goal: {
         title: 'Goal-Based Training',
@@ -150,16 +150,16 @@ const COPY = {
     earlyAccessBadge: 'גישה מוקדמת (בטא)',
     heroTitleTop: 'המאמן החכם שלך',
     heroTitleHighlight: 'בלי שעון יקר',
-    heroSubtitle: 'אימון אישי מבוסס AI שמתאים לך — לא לשעון. הצטרפו לאלפי רצים בארץ שמתקדמים מהר יותר בלי לפגוע בכיס.',
+    heroSubtitle: 'אימון אישי מבוסס AI שמתאים לך, לא לשעון.',
     socialProof: {
       plans: 'תכניות חכמות ו־AI',
       tracking: 'מעקב וניתוח בזמן אמת',
-      spots: 'מספר מקומות מוגבל',
+      spots: 'בלי צורך בשעון',
     },
     ctaPrimary: 'בואו נתחיל',
     ctaExisting: 'כבר יש לי חשבון',
     ctaSubtext: 'חינם לגמרי • ללא כרטיס אשראי • אפשר לבטל בכל עת',
-    betaSectionTitle: 'קבלו גישה מוקדמת + 50% הנחה לכל החיים',
+    betaSectionTitle: 'קבלו גישה מוקדמת',
     betaSectionSubtitle: 'השאירו שם ואימייל וקבלו הטבות מיוחדות לחלוצים. (אימייל אופציונלי)',
     placeholders: {
       name: 'שמכם (חובה)',
@@ -178,7 +178,7 @@ const COPY = {
     },
     benefitsTitle: 'למה להיות אחד מהחלוצים:',
     benefits: {
-      discount: '50% הנחה לכל החיים • לא לוותר',
+      discount: 'חינם בתקופת הגישה המוקדמת',
       badge: 'תג חלוץ בטא ייחודי',
       support: 'קשר ישיר עם צוות הפיתוח',
     },
@@ -216,8 +216,8 @@ const COPY = {
         description: 'התכנית משתנה עם הרוח שלכם, עומס העבודה, השינה ותחושת הגוף.',
       },
       recovery: {
-        title: 'התאוששות חכמה — בלי שעון',
-        description: 'מעקב אחרי שינה, פעילות, ורווחה כללית. בדיוק כמו Whoop, בלי ₪2000.',
+        title: 'הריצה נשמרת בטלפון',
+        description: 'ה־GPS שומר קצב, מרחק ומסלול באייפון. בלי צורך בשעון.',
       },
       goal: {
         title: 'אימון עם מטרה',
@@ -431,7 +431,7 @@ export function ProfessionalLandingScreen({
     {
       title: copy.features.recovery.title,
       description: copy.features.recovery.description,
-      icon: Heart,
+      icon: MapPin,
       tone: 'bg-rose-100 text-rose-700',
     },
     {
