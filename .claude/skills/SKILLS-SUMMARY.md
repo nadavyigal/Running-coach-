@@ -107,8 +107,8 @@ multi-agent workflows. Enabled via `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`.
 
 ## Configuration
 
-### Settings (`.claude/settings.local.json`)
-- Agent Teams: `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
+### Settings
+- Agent Teams: `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in the committed `.claude/settings.json` (shared by every clone and cloud session). `.claude/settings.local.json` is per machine and not committed.
 - Playwright browser automation enabled
 - Supabase MCP server enabled
 
