@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { whenPosthogReady } from "@/lib/analytics-identity";
 
-const APP_STORE_URL = "https://apps.apple.com/us/app/runsmart-ai-run-coaching/id6768297840";
+const APP_STORE_URL = "https://apps.apple.com/us/app/coachrunner-ai-running-coach/id6768297840";
 
 const GOAL_OPTIONS = [
   { value: "race", label: "Race or target date" },

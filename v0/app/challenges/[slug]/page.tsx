@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { ChallengeLandingContent } from '@/components/challenge-landing-content';
 import { getAllChallengeSlugs, getChallengeTemplateBySlug, getLocalizedChallenge } from '@/lib/challengeTemplates';
+import { SITE_URL } from '@/lib/site-url';
 
 interface ChallengePageProps {
   // Next 15+ passes this as a Promise.
@@ -46,9 +47,11 @@ export async function generateMetadata({ params }: ChallengePageProps): Promise<
   const title = `${displayTemplate.name} | CoachRunner ${isHebrew ? '- מאמן הריצה החכם שלך' : 'AI Running Coach'}`;
 
   return {
+    metadataBase: new URL(SITE_URL),
     title,
     description,
     alternates: {
+      canonical: `/challenges/${slug}`,
       languages: {
         'en': `/challenges/${slug}?lang=en`,
         'he': `/challenges/${slug}?lang=he`,

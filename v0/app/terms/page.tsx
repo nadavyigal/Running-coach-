@@ -2,8 +2,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { SITE_URL } from '@/lib/site-url'
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: 'Terms of Service | CoachRunner',
   description: 'CoachRunner terms of service.',
   alternates: { canonical: '/terms' },
@@ -99,8 +101,8 @@ export default function TermsPage() {
           <h2 className="text-xl font-semibold mb-3">8. Contact Us</h2>
           <p>
             Questions? Email us at{' '}
-            <a className="underline" href="mailto:nadav.yigal@runsmart-ai.com">
-              nadav.yigal@runsmart-ai.com
+            <a className="underline" href="mailto:support@runsmart-ai.com">
+              support@runsmart-ai.com
             </a>.
           </p>
         </section>

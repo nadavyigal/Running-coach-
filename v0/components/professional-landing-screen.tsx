@@ -764,7 +764,7 @@ export function ProfessionalLandingScreen({
                 {copy.footerLinks.terms}
               </Link>
               <a
-                href="mailto:nadav.yigal@runsmart-ai.com"
+                href="mailto:support@runsmart-ai.com"
                 className="text-white/70 hover:text-white transition-colors"
               >
                 {copy.footerLinks.contact}

@@ -1,39 +1,34 @@
 import { MetadataRoute } from 'next'
 import { getAllChallengeSlugs } from '@/lib/challengeTemplates'
+import { SITE_URL } from '@/lib/site-url'
 
 /**
- * Dynamic sitemap for RunSmart
- * This sitemap is automatically generated and includes all public pages.
+ * Sitemap for the public CoachRunner pages.
+ * No lastModified: a "now" date on every build tells crawlers nothing.
  *
  * @see https://nextjs.org/docs/app/api-reference/file-conventions/metadata/sitemap
  */
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://runsmart.app'
-  const currentDate = new Date()
   const challengeRoutes = getAllChallengeSlugs().map((slug) => ({
-    url: `${baseUrl}/challenges/${slug}`,
-    lastModified: currentDate,
+    url: `${SITE_URL}/challenges/${slug}`,
     changeFrequency: 'weekly' as const,
     priority: 0.8,
   }))
 
   return [
     {
-      url: baseUrl,
-      lastModified: currentDate,
+      url: SITE_URL,
       changeFrequency: 'weekly',
       priority: 1.0,
     },
     ...challengeRoutes,
     {
-      url: `${baseUrl}/privacy`,
-      lastModified: currentDate,
+      url: `${SITE_URL}/privacy`,
       changeFrequency: 'monthly',
       priority: 0.3,
     },
     {
-      url: `${baseUrl}/terms`,
-      lastModified: currentDate,
+      url: `${SITE_URL}/terms`,
       changeFrequency: 'monthly',
       priority: 0.3,
     },

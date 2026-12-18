@@ -13,6 +13,7 @@ import { DataProvider } from '@/contexts/DataContext'
 import { AuthProvider } from '@/lib/auth-context'
 import { GarminDeepLinkListener } from '@/components/garmin-deep-link-listener'
 import { usePathname } from 'next/navigation'
+import { APP_STORE_URL } from '@/lib/site-url'
 
 // Modern Athletic typography system
 // English: Inter for display and body
@@ -40,6 +41,7 @@ const schemaOrgJsonLd = {
         '@type': 'ImageObject',
         url: new URL('/icon-512.png', metadataBase).toString(),
       },
+      sameAs: [APP_STORE_URL],
     },
     {
       '@type': 'WebSite',
@@ -53,14 +55,21 @@ const schemaOrgJsonLd = {
       inLanguage: 'en',
     },
     {
-      '@type': 'WebApplication',
+      '@type': 'MobileApplication',
       '@id': `${metadataBase.origin}/#app`,
       name: 'CoachRunner',
-      url: metadataBase.origin,
+      alternateName: 'CoachRunner: AI Running Coach',
+      url: `${metadataBase.origin}/`,
+      operatingSystem: 'iOS 17.0 or later',
       applicationCategory: 'HealthApplication',
-      operatingSystem: 'Web',
-      description: defaultDescription,
+      description:
+        'CoachRunner is an AI running coach for iPhone. It tells you what to run today, adjusts your plan to the runs you complete, records runs with phone GPS and explains each run in plain words. No watch required.',
       image: new URL('/icon-512.png', metadataBase).toString(),
+      sameAs: [APP_STORE_URL],
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      publisher: {
+        '@id': `${metadataBase.origin}/#organization`,
+      },
       inLanguage: 'en',
     },
   ],
@@ -84,7 +93,6 @@ export default function RootLayout({
           <>
             <title>{defaultTitle}</title>
             <meta name="description" content={defaultDescription} />
-            <link rel="canonical" href={siteUrl} />
             <meta property="og:title" content={defaultTitle} />
             <meta property="og:description" content={defaultDescription} />
             <meta property="og:url" content={siteUrl} />
