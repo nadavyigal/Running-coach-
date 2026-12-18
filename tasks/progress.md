@@ -4,7 +4,7 @@ Current Phase: PR open on aeo/phase1-crawlability, unmerged.
 Active Story: Per-page canonicals, robots/sitemap on real host, MobileApplication schema, llms.txt, support email, App Store slug.
 Next Recommended Story: Story B: server-render homepage text (split client layout.tsx), plus D3/D4 landing copy.
 Blockers: Founder yes to merge (deploys production).
-Last Validation: type-check pass, lint 0 errors, related vitest 7/7, next build pass, prerendered HTML checked.
+Last Validation: type-check, lint 0 errors, vitest 7/7, build pass; code review fixes pushed (b7129f91).
 Last Updated: 2026-12-18
 
 # 2026-12-17: Landing page and theme use brand pink (web)
