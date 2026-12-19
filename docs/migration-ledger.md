@@ -90,6 +90,8 @@ M0 and M0b share one file because the refined plan folds C7.12 (kill switch) int
 | `20261126100000_coach_display_name.sql` | names fix (2026-11-26) | `set_coach_display_name(text)`: the coach sets their own `coach_profiles.display_name`. Function only, no table change. CI suite `coach_display_name`. | written; applied 2026-11-26 (prod 20261126140919) |
 | `20261203120000_coach_get_athletes_workouts_v2.sql` | C8.4 (founder yes 2026-12-03 to write it) | `coach_get_athletes_workouts_v2`: v1's rows plus `source, locked, coach_edited, coach_revision, workout_structure, intensity, athlete_change, original_date`. Read function only; v1 unchanged. Needs Batch C columns. Rollback in `supabase/rollback/`. | **applied to production (dxqglotcyirxzyqaxqln) 2026-12-03** on founder yes, from this exact file. Verified: exists, security definer, stable, anon cannot execute, authenticated can, no-coach call returns 0 rows. The web repository mirrors this file for source parity. The mirror does not apply SQL. |
 | `20261207120000_athlete_add_own_workout.sql` | P4.6 follow-up (#294 CodeRabbit major; not phase 4) | `athlete_add_own_workout(p_plan_id, p_date, p_type, p_distance, p_duration, p_pace, p_notes)` returns `saved` / `date_taken` / `no_plan` / `not_owner`; a day before the runner's today raises `workout_not_editable`, like `coach_create_workout`. The runner's "Plan a workout" check and write in one function, under the coach plan-day advisory lock (key 61). Function only. Needs Batch C (`workouts.locked`, `coach_workout_fields_check`). Rollback in `supabase/rollback/`. CI suites `athlete_add_own_workout`, `athlete_add_own_workout_race`. | **applied to production (dxqglotcyirxzyqaxqln) 2026-12-08** on founder yes, from this exact file (SHA256 `5aaba4922df01b524658b3214139bafc7426a0e4a13ee3427c0ad29cf48acfd0`). Before: Batch C present (`workouts.locked` col=1, `coach_create_workout` exists), function absent. After: function exists with args `p_plan_id uuid, p_date date, p_type text, p_distance numeric, p_duration integer, p_pace integer, p_notes text`; prod ledger version `20261207120000`. Mirrored in Running-coach #209 (not applied there). |
+| `20261209150000_coach_plan_versions.sql` | C8.6 (M7) | Plan version tables, AI draft RPCs, C8.7 publish contract, `end_coach_link` v3 and purge updates. Rollback in `supabase/rollback/`. CI suites `coach_plan_versions`, `coach_link_end_after_m7`. | **applied 2026-12-10 (prod 20261210111522)** — byte-identical with iOS `origin/main` (md5 `150d69e20ba4708128132f5d5e7271e1`, 45833 bytes). This web mirror does not re-apply. |
+| `20261209155000_coach_broadcasts.sql` | C8.12 (M9, Batch E) | Club broadcasts and reads, owner-only RLS, security-definer RPCs. Rollback in `supabase/rollback/`. CI suite `coach_broadcasts`. | **applied 2026-12-10 (prod 20261210121317)** — byte-identical with iOS `origin/main` (md5 `f4ebb294b3698f24017f9caca82f85bb`, 19188 bytes). This web mirror does not re-apply. |
 
 ### 3.2 Later M-numbers (no file name reserved)
 
@@ -98,10 +100,10 @@ These get a file name and timestamp only when Nadav picks the story after TF-2. 
 | Batch | M-number | Story | What it is | Status |
 |---|---|---|---|---|
 | C (v1.3), moved to R4+ | M10 | C8.13 | `coach_self_signup` | not reserved, picked after TF-2 |
-| D | M7 | C8.6 | `coach_plan_versions` + `end_coach_link` v3. Must also cover `coach_plan_versions` in `delete_account` and `purge_coach_data_for_deleted_account` (F3). | not reserved, picked after TF-2 |
+| D | M7 | C8.6 | `20261209150000_coach_plan_versions.sql` | **applied 2026-12-10 (prod 20261210111522)** → see 3.1b |
 | E | M8 | C8.10 | templates | not reserved, picked after TF-2 |
 | E | M11 | C8.14 | groups | not reserved, picked after TF-2 |
-| E | M9 | C8.12 | broadcasts | not reserved, picked after TF-2 |
+| E | M9 | C8.12 | `20261209155000_coach_broadcasts.sql` | **applied 2026-12-10 (prod 20261210121317)** → see 3.1b |
 | F | M14 | C9.1 | `coach_athlete_history` | not reserved, picked after TF-2 |
 | F | M15 | C9.2 | `coach_athlete_load` | not reserved, picked after TF-2 |
 | F | M12 | C9.3 | `coach_weekly_summaries` | not reserved, picked after TF-2 |
