@@ -1,5 +1,7 @@
 # RunSmart Agent Router
 
+**Run `scripts/check.sh` before saying done.** (Lint, both typechecks, audit and Vitest from `v0/`, the same as CI. Review rules: `REVIEW.md`.)
+
 This repo uses a thin Agent OS. Do not load every OS file. Read this file first, then route to only the files needed for the task.
 
 ## Always Start

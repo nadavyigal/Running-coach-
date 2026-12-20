@@ -1,3 +1,12 @@
+# 2026-12-19: scripts/check.sh and REVIEW.md (web)
+
+Current Phase: Agent guardrails Wave 2: one pre-done check command plus review rules in every product repo.
+Active Story: scripts/check.sh (lint, tsc, type-check, audit-ci, Vitest 10 shards, optional --build), AGENTS.md pointer, REVIEW.md.
+Next Recommended Story: Wave 3 in a week: Stop hook that runs check.sh, verify skill, sandbox trial.
+Blockers: Founder yes to merge (merge ships the live site; docs and script only).
+Last Validation: 2026-12-19 scripts/check.sh green in 296s: lint 0 errors, both typechecks 0, audit passed, Vitest 1686 passed, 5 skipped.
+Last Updated: 2026-12-19
+
 # 2026-12-18: Agent settings follow-up (web)
 
 Current Phase: Wave 1 safety rules done; main protected; #225 merged; agent-teams flag follow-up PR #227 open.
