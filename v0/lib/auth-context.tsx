@@ -10,7 +10,8 @@ type AuthContextType = {
   user: User | null
   profileId: string | null
   loading: boolean
-  signOut: () => Promise<void>
+  sessionUnavailable: boolean
+  signOut: () => Promise<boolean>
   refreshSession: () => Promise<void>
 }
 
@@ -20,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [profileId, setProfileId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [sessionUnavailable, setSessionUnavailable] = useState(false)
   const identifiedUserIdRef = useRef<string | null>(null)
 
   // Identify in PostHog whenever the signed-in user changes: initial session
@@ -41,12 +43,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const supabase = createClient()
 
-    // Get initial session
+    let generation = 0
+    // A failed session lookup is not an authoritative sign-out.
+    // Ignore a slow initial lookup after a newer auth event.
+
     const initializeAuth = async () => {
+      const attempt = ++generation
       try {
         const { data: { session }, error } = await supabase.auth.getSession()
 
+        if (attempt !== generation) return
         if (error) {
+          setSessionUnavailable(true)
           logger.error('[Auth] Error getting session:', error)
           setUser(null)
           setProfileId(null)
@@ -55,13 +63,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         if (session?.user) {
+          setSessionUnavailable(false)
           setUser(session.user)
         } else {
           // Fallback: check server session cookie (httpOnly) via API
           try {
             const response = await fetch('/api/auth/session', { credentials: 'include' })
+            if (attempt !== generation) return
             if (response.ok) {
               const data = await response.json()
+              if (attempt !== generation) return
+              if (data?.user !== null && !data?.user?.id) throw new Error('Invalid auth response')
+              setSessionUnavailable(false)
               if (data?.user) {
                 setUser(data.user as User)
                 setProfileId(data.profileId ?? null)
@@ -70,10 +83,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setProfileId(null)
               }
             } else {
+              setSessionUnavailable(true)
               setUser(null)
               setProfileId(null)
             }
           } catch (fallbackError) {
+            if (attempt !== generation) return
+            setSessionUnavailable(true)
             logger.warn('[Auth] Fallback session check failed:', fallbackError)
             setUser(null)
             setProfileId(null)
@@ -90,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .eq('auth_user_id', session.user.id)
           .single()
 
+        if (attempt !== generation) return
         if (profileError) {
           logger.error('[Auth] Error fetching profile:', profileError)
         } else {
@@ -99,6 +116,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         setLoading(false)
       } catch (error) {
+        if (attempt !== generation) return
+        setSessionUnavailable(true)
         logger.error('[Auth] Error initializing auth:', error)
         setLoading(false)
       }
@@ -111,6 +130,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async (event, session) => {
         logger.info('[Auth] Auth state changed:', event)
 
+        if (!session?.user && event !== 'SIGNED_OUT') return
+        const attempt = ++generation
+        setSessionUnavailable(false)
+        setLoading(false)
+        setProfileId(null)
         setUser(session?.user ?? null)
 
         if (session?.user) {
@@ -121,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .eq('auth_user_id', session.user.id)
             .single()
 
+          if (attempt !== generation) return
           if (profileError) {
             logger.error('[Auth] Error fetching profile after auth change:', profileError)
             setProfileId(null)
@@ -134,11 +159,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     )
 
     return () => {
+      generation++
       subscription.unsubscribe()
     }
   }, [])
 
   const signOut = async () => {
+    if (!window.confirm(
+      'Sign out? This clears CoachRunner data from this browser. Data outside your account backup, including wellness check-ins, inactive plans and chat history, may be lost.'
+    )) return false
+
     const supabase = createClient()
 
     try {
@@ -166,6 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null)
       setProfileId(null)
       logger.info('[Auth] User signed out successfully')
+      return true
     } catch (error) {
       logger.error('[Auth] Sign out failed:', error)
       throw error
@@ -183,6 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw error
       }
 
+      setSessionUnavailable(false)
       setUser(data.session?.user ?? null)
 
       if (data.session?.user) {
@@ -208,6 +240,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user,
     profileId,
     loading,
+    sessionUnavailable,
     signOut,
     refreshSession,
   }

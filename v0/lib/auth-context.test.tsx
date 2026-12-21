@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   identifyUser: vi.fn(),
   resetIdentity: vi.fn(),
   getSession: vi.fn(),
+  signOut: vi.fn(),
   authListener: { current: null as null | ((event: string, session: unknown) => Promise<void> | void) },
 }))
 
@@ -22,6 +23,7 @@ vi.mock('@/lib/supabase/client', () => {
   const client = {
     auth: {
       getSession: (...args: unknown[]) => mocks.getSession(...args),
+      signOut: () => mocks.signOut(),
       onAuthStateChange: (callback: (event: string, session: unknown) => void) => {
         mocks.authListener.current = callback
         return { data: { subscription: { unsubscribe: () => undefined } } }
@@ -32,7 +34,7 @@ vi.mock('@/lib/supabase/client', () => {
   return { createClient: () => client }
 })
 
-import { AuthProvider } from './auth-context'
+import { AuthProvider, useAuth } from './auth-context'
 
 const session = (id: string) => ({ user: { id, email: `${id}@example.com` } })
 
@@ -47,6 +49,41 @@ describe('AuthProvider PostHog identity', () => {
     vi.clearAllMocks()
     mocks.authListener.current = null
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ user: null }), { status: 200 })))
+  })
+
+  it('distinguishes an unavailable cookie check from a confirmed sign-out', async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: null }, error: null })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })))
+    let auth: ReturnType<typeof useAuth> | undefined
+    function Probe() { auth = useAuth(); return null }
+    render(<AuthProvider><Probe /></AuthProvider>)
+    await waitFor(() => expect(auth?.loading).toBe(false))
+    expect(auth?.sessionUnavailable).toBe(true)
+    await emit('SIGNED_OUT', null)
+    await waitFor(() => expect(auth?.sessionUnavailable).toBe(false))
+  })
+
+  it('keeps the account signed in if the data-loss warning is dismissed', async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: session('current-account') }, error: null })
+    mocks.signOut.mockResolvedValue({ error: null })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    let auth: ReturnType<typeof useAuth> | undefined
+    function Probe() {
+      auth = useAuth()
+      return null
+    }
+
+    try {
+      render(<AuthProvider><Probe /></AuthProvider>)
+      await waitFor(() => expect(auth?.user?.id).toBe('current-account'))
+      await act(async () => { await auth?.signOut() })
+
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('wellness check-ins'))
+      expect(mocks.signOut).not.toHaveBeenCalled()
+      expect(auth?.user?.id).toBe('current-account')
+    } finally {
+      confirm.mockRestore()
+    }
   })
 
   it('identifies the user on SIGNED_IN', async () => {

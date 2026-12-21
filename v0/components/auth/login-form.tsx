@@ -10,6 +10,7 @@ import { AlertCircle, Loader2, CheckCircle2 } from 'lucide-react'
 import { logger } from '@/lib/logger'
 import { trackAuthEvent } from '@/lib/analytics'
 import { linkDeviceToUser } from '@/lib/auth/migrate-device-data'
+import { bindLocalDataToAccount, getLocalDataOwner, writeForCurrentLocalData } from '@/lib/userMemory'
 
 type LoginFormProps = {
   onSuccess?: () => void
@@ -87,11 +88,16 @@ export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
       }
 
       // Handle device migration if profile exists
-      if (data.profile?.id) {
+      if (data.profile?.id && data.user?.id) {
         logger.info('[Login] Starting device migration')
         try {
-          await linkDeviceToUser(data.profile.id)
-          logger.info('[Login] Device migration completed')
+          const owner = data.user.id
+          if (await bindLocalDataToAccount(owner)) {
+            await writeForCurrentLocalData(
+              () => getLocalDataOwner() === owner,
+              () => linkDeviceToUser(data.profile.id, owner)
+            )
+          }
         } catch (migrationError) {
           logger.warn('[Login] Device migration failed:', migrationError)
           // Continue even if migration fails - not critical

@@ -13,13 +13,17 @@ const CHUNK_SIZE = 100
  * Performs initial sync of all local data to Supabase for first-time authentication
  * This uploads ALL existing data from IndexedDB to the cloud
  */
-export async function performInitialSync(profileId: string): Promise<void> {
+export async function performInitialSync(profileId: string, expectedOwner?: string): Promise<void> {
   logger.info('[InitialSync] Starting initial sync for profile:', profileId)
   await trackSyncEvent('sync_started')
 
   try {
     const supabase = createClient()
     const { data: { session } } = await supabase.auth.getSession()
+
+    if (expectedOwner && session?.user?.id !== expectedOwner) {
+      throw new Error('Account changed before initial sync')
+    }
 
     // Get all local data
     const plans = await db.plans.toArray()

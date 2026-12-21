@@ -4,7 +4,9 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import type { User, Plan, Goal, Run, Workout } from "@/lib/db"
 import { dbUtils } from "@/lib/dbUtils"
 import { syncUserRunData } from "@/lib/run-recording"
-import { restoreUserMemory, syncUserMemory } from "@/lib/userMemory"
+import { bindLocalDataToAccount, captureLocalDataGuard, syncUserMemory } from "@/lib/userMemory"
+import { SIGNED_OUT_OWNER } from "@/lib/userMemoryOwner"
+import { useAuth } from "@/lib/auth-context"
 import { useGarminRealtime } from "@/lib/hooks/useGarminRealtime"
 
 // ============================================================================
@@ -59,6 +61,8 @@ export type DataContextValue = {
 
 const DataContext = createContext<DataContextValue | null>(null)
 
+const BIND_RETRY_MS = 30_000
+
 // ============================================================================
 // HELPER FUNCTIONS
 // ============================================================================
@@ -108,6 +112,22 @@ function calculateAllTimeStats(runs: Run[]): AllTimeStats {
 // ============================================================================
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
+  const { user, loading, sessionUnavailable } = useAuth()
+  const owner = loading || sessionUnavailable ? null : user?.id ?? SIGNED_OUT_OWNER
+  // A keyed provider drops the previous account's entire state synchronously.
+  // Old refresh promises can only update their unmounted instance.
+  return (
+    <AccountDataProvider key={owner ?? 'unbound'} sessionOwner={owner} unavailable={!!sessionUnavailable}>
+      {children}
+    </AccountDataProvider>
+  )
+}
+
+function AccountDataProvider({ children, sessionOwner, unavailable }: {
+  children: React.ReactNode
+  sessionOwner: string | null
+  unavailable: boolean
+}) {
   // Core state
   const [user, setUser] = useState<User | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
@@ -128,6 +148,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const memorySyncTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // Set once the local data is bound to sessionOwner. Backups upload only then.
+  const [uploadOwner, setUploadOwner] = useState<string | null>(null)
+  // Bumped to bind again after a failed bind (offline).
+  const [bindAttempt, setBindAttempt] = useState(0)
+
   const userId = user?.id ?? null
   useGarminRealtime(userId)
 
@@ -144,23 +169,28 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   // Refresh goals
   const refreshGoals = useCallback(async () => {
-    if (!userId) return
+    if (!userId || !uploadOwner) return
+    const current = captureLocalDataGuard(uploadOwner)
+    if (!current()) return
 
     try {
       const [primary, active] = await Promise.all([
         dbUtils.getPrimaryGoal(userId),
         dbUtils.getUserGoals(userId, "active"),
       ])
+      if (!current()) return
       setPrimaryGoal(primary)
       setActiveGoals(active)
     } catch (err) {
       console.error("[DataContext] Failed to refresh goals:", err)
     }
-  }, [userId])
+  }, [userId, uploadOwner])
 
   // Refresh runs
   const refreshRuns = useCallback(async () => {
-    if (!userId) return
+    if (!userId || !uploadOwner) return
+    const current = captureLocalDataGuard(uploadOwner)
+    if (!current()) return
 
     try {
       const { start, end } = getWeekBoundaries()
@@ -171,42 +201,50 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         dbUtils.getRunsByUser(userId),
       ])
 
+      if (!current()) return
       setWeeklyRuns(weekly)
       setRecentRuns(recent)
       setAllRuns(all)
     } catch (err) {
       console.error("[DataContext] Failed to refresh runs:", err)
     }
-  }, [userId])
+  }, [userId, uploadOwner])
 
   // Refresh plan and workouts
   const refreshPlan = useCallback(async () => {
-    if (!userId) return
+    if (!userId || !uploadOwner) return
+    const current = captureLocalDataGuard(uploadOwner)
+    if (!current()) return
 
     try {
       const activePlan = await dbUtils.getActivePlan(userId)
+      if (!current()) return
       setPlan(activePlan)
 
       // Also refresh workouts for the new plan
       if (activePlan?.id) {
         const { start, end } = getWeekBoundaries()
         const workouts = await dbUtils.getWorkoutsForDateRange(userId, start, end, { planScope: "active" })
-        setWeeklyWorkouts(workouts)
+        if (current()) setWeeklyWorkouts(workouts)
       } else {
         setWeeklyWorkouts([])
       }
     } catch (err) {
       console.error("[DataContext] Failed to refresh plan:", err)
     }
-  }, [userId])
+  }, [userId, uploadOwner])
 
   // Full refresh
   const refresh = useCallback(async () => {
+    if (!uploadOwner || uploadOwner !== sessionOwner) return
+    const current = captureLocalDataGuard(uploadOwner)
+    if (!current()) return
     setIsLoading(true)
     setError(null)
 
     try {
       const resolvedUser = userId ? await dbUtils.getUser(userId) : await dbUtils.getCurrentUser()
+      if (!current()) return
       const resolvedUserId = resolvedUser?.id ?? null
 
       if (!resolvedUserId) {
@@ -244,6 +282,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         dbUtils.getWorkoutsForDateRange(resolvedUserId, start, end, { planScope: "active" }),
       ])
 
+      if (!current()) return
       if (refreshedUser) {
         setUser(refreshedUser)
       } else if (resolvedUser) {
@@ -262,16 +301,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false)
     }
-  }, [userId])
+  }, [userId, sessionOwner, uploadOwner])
 
   // Sync data - recalculates goal progress from runs
   const syncData = useCallback(async () => {
-    if (!userId) {
+    if (!userId || !uploadOwner) {
       return { linkedRuns: 0, updatedGoals: 0, updatedWorkouts: 0 }
     }
 
     try {
-      const result = await syncUserRunData(userId)
+      const result = await syncUserRunData(userId, captureLocalDataGuard(uploadOwner))
       // Refresh all data after sync
       await refresh()
       return result
@@ -279,75 +318,113 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       console.error("[DataContext] Failed to sync data:", err)
       return { linkedRuns: 0, updatedGoals: 0, updatedWorkouts: 0 }
     }
-  }, [userId, refresh])
+  }, [userId, refresh, uploadOwner])
 
   const triggerGarminSyncRefresh = useCallback(async () => {
     if (!userId) return
     await Promise.all([refreshRuns(), refreshPlan()])
   }, [refreshPlan, refreshRuns, userId])
 
-  // Initial load
+  // Initial load, and again whenever the signed-in account changes: the local data
+  // is bound to the account (restored or cleared) before it is read.
   useEffect(() => {
+    if (!sessionOwner) return
+    let cancelled = false
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
+    const retryBind = () => {
+      if (!cancelled) setBindAttempt((attempt) => attempt + 1)
+    }
+
+    const handleBindFailure = () => {
+      setIsLoading(false)
+      setIsInitialized(true)
+      setError('Could not load account data. Retrying.')
+      retryTimer = setTimeout(retryBind, BIND_RETRY_MS)
+      window.addEventListener("online", retryBind, { once: true })
+    }
     const initialize = async () => {
+      setUploadOwner(null)
       setIsLoading(true)
       setError(null)
 
       try {
-        const currentUser = await dbUtils.getCurrentUser()
-        if (!currentUser) {
-          const restored = await restoreUserMemory()
-          if (restored) {
-            setUser(restored)
-          } else {
-            setIsLoading(false)
-            setIsInitialized(true)
-          }
+        const bound = await bindLocalDataToAccount(sessionOwner)
+        if (cancelled) return
+        if (!bound) {
+          handleBindFailure()
           return
         }
+        const current = captureLocalDataGuard(sessionOwner)
+        if (!current()) return handleBindFailure()
+        const currentUser = await dbUtils.getCurrentUser()
+        if (cancelled) return
+        if (!current()) return handleBindFailure()
 
         setUser(currentUser)
+        if (!currentUser) {
+          // The load effect skips a null user, so the previous account's data is dropped here.
+          setPlan(null)
+          setPrimaryGoal(null)
+          setActiveGoals([])
+          setWeeklyRuns([])
+          setRecentRuns([])
+          setAllRuns([])
+          setWeeklyWorkouts([])
+          setIsLoading(false)
+          setIsInitialized(true)
+        }
+        setUploadOwner(sessionOwner)
       } catch (err) {
+        if (cancelled) return
         console.error("[DataContext] Failed to initialize:", err)
-        setError("Failed to initialize")
-        setIsLoading(false)
-        setIsInitialized(true)
+        handleBindFailure()
       }
     }
 
     initialize()
-  }, [])
+    return () => {
+      cancelled = true
+      if (retryTimer) clearTimeout(retryTimer)
+      window.removeEventListener("online", retryBind)
+    }
+  }, [sessionOwner, bindAttempt])
 
   // Load data when user is set, and sync on first load to fix stale goal progress
   useEffect(() => {
-    if (user?.id) {
-      // First, sync to recalculate goal progress from runs (fixes stale data)
-      syncUserRunData(user.id)
-        .then((result) => {
-          if (result.updatedGoals > 0) {
-            console.log(`[DataContext] Synced ${result.updatedGoals} goals on startup`)
-          }
+    if (!user?.id || !uploadOwner) return
+    let cancelled = false
+    const localDataUnchanged = captureLocalDataGuard(uploadOwner)
+
+    // First, sync to recalculate goal progress from runs (fixes stale data)
+    syncUserRunData(user.id, () => !cancelled && localDataUnchanged())
+      .then((result) => {
+        if (result.updatedGoals > 0) {
+          console.log(`[DataContext] Synced ${result.updatedGoals} goals on startup`)
+        }
+      })
+      .catch((err) => {
+        console.warn("[DataContext] Sync on startup failed:", err)
+      })
+      .finally(() => {
+        if (cancelled || !localDataUnchanged()) return
+        refresh().then(() => {
+          if (!cancelled && localDataUnchanged()) setIsInitialized(true)
         })
-        .catch((err) => {
-          console.warn("[DataContext] Sync on startup failed:", err)
-        })
-        .finally(() => {
-          // Then refresh to load all data
-          refresh().then(() => {
-            setIsInitialized(true)
-          })
-        })
+      })
+    return () => {
+      cancelled = true
     }
-  }, [user?.id, refresh])
+  }, [user?.id, uploadOwner, refresh])
 
   useEffect(() => {
-    if (!user?.id) return
+    if (!user?.id || !uploadOwner || uploadOwner !== sessionOwner) return
 
     if (memorySyncTimeout.current) {
       clearTimeout(memorySyncTimeout.current)
     }
 
     memorySyncTimeout.current = setTimeout(() => {
-      syncUserMemory(user.id).catch((syncError) => {
+      syncUserMemory(user.id, uploadOwner).catch((syncError) => {
         console.warn("[DataContext] User memory sync failed:", syncError)
       })
     }, 2000)
@@ -360,6 +437,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
   }, [
     user?.id,
+    uploadOwner,
+    sessionOwner,
     user?.updatedAt ? new Date(user.updatedAt).getTime() : 0,
     plan?.id,
     plan?.updatedAt ? new Date(plan.updatedAt).getTime() : 0,
@@ -393,16 +472,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   // Listen for goal updates - also sync to recalculate progress from runs
   useEffect(() => {
     const handleGoalUpdated = async () => {
-      if (userId) {
+      if (userId && uploadOwner) {
         // Sync to fix any stale goal data and recalculate progress
-        await syncUserRunData(userId)
+        await syncUserRunData(userId, captureLocalDataGuard(uploadOwner))
       }
       refreshGoals()
     }
 
     window.addEventListener("goal-updated", handleGoalUpdated)
     return () => window.removeEventListener("goal-updated", handleGoalUpdated)
-  }, [refreshGoals, userId])
+  }, [refreshGoals, userId, uploadOwner])
 
   const value: DataContextValue = {
     user,
@@ -415,9 +494,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     weeklyWorkouts,
     recentRuns,
     allTimeStats,
-    isLoading,
-    isInitialized,
-    error,
+    isLoading: unavailable ? false : isLoading,
+    isInitialized: unavailable || isInitialized,
+    error: unavailable ? "Could not verify the account. Please reconnect and reload." : error,
     refresh,
     refreshGoals,
     refreshRuns,
