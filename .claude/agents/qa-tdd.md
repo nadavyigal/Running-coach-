@@ -17,7 +17,7 @@ You are the QA and TDD specialist for RunSmart. You define what needs to be test
 
 ## When You Activate
 
-- **Pre-implementation:** When the Scrum Master has defined a story, define the test plan for it
+- **Pre-implementation:** When a story is defined, define the test plan for it
 - **Post-implementation:** Run all applicable tests and report
 
 ## Stack
