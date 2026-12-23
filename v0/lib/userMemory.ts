@@ -291,13 +291,18 @@ const fetchBackup = async (owner: string): Promise<Backup | null> => {
 
 type Row = Record<string, any>
 const BACKED_UP = ['plans', 'workouts', 'goals', 'runs', 'routes'] as const
-const REFERENCES = {
+type BackedUp = (typeof BACKED_UP)[number]
+const REFERENCES: Record<BackedUp, readonly string[]> = {
   plans: ['planId'], workouts: ['workoutId'], goals: ['goalId'], routes: ['routeId'],
   runs: ['runId', 'contributingActivityId'],
-} as const
+}
 
 const time = (value: unknown): number => (value ? new Date(value as string | Date).getTime() || 0 : 0)
 const changedAt = (row: Row): number => time(row.updatedAt ?? row.createdAt)
+
+// The same record has the same key in every browser: its first id and creation time. A row
+// that a merge moves to another id remembers this key.
+const rowKey = (row: Row): string => row.originKey ?? `${row.id} ${time(row.createdAt)}`
 
 // Built-in routes and imported runs are created by each browser on its own, so the same
 // one has another id and creation time there. This names it; undefined for other rows.
@@ -313,16 +318,15 @@ const sharedName = (row: Row): string | undefined => {
  * except where one side already has both.
  */
 const replacedWorkouts = (local: Row[], backup: Row[], replacedAt: number): Set<Row> => {
-  const key = (row: Row) => `${row.id} ${time(row.createdAt)}`
   const day = (row: Row) => new Date(row.scheduledDate).toDateString()
   const isOld = (row: Row) => time(row.createdAt) < replacedAt
   const all = [...local, ...backup]
-  const done = new Set(all.filter((row) => row.completed).map(key))
-  const removed = new Set(all.filter((row) => isOld(row) && !done.has(key(row))))
+  const done = new Set(all.filter((row) => row.completed).map(rowKey))
+  const removed = new Set(all.filter((row) => isOld(row) && !done.has(rowKey(row))))
   for (const [side, other] of [[local, backup], [backup, local]] as const) {
-    const known = new Set(side.map(key))
-    const doneDays = new Set(other.filter((row) => row.completed && isOld(row) && !known.has(key(row))).map(day))
-    side.filter((row) => !isOld(row) && !done.has(key(row)) && doneDays.has(day(row))).forEach((row) => removed.add(row))
+    const known = new Set(side.map(rowKey))
+    const doneDays = new Set(other.filter((row) => row.completed && isOld(row) && !known.has(rowKey(row))).map(day))
+    side.filter((row) => !isOld(row) && !done.has(rowKey(row)) && doneDays.has(day(row))).forEach((row) => removed.add(row))
   }
   return removed
 }
@@ -330,7 +334,8 @@ const replacedWorkouts = (local: Row[], backup: Row[], replacedAt: number): Set<
 // Plans changed before `workoutsReplacedAt` existed: the side whose oldest workout is newer replaced them.
 const guessReplacedAt = (local: Row[], backup: Row[]): number => {
   const start = (rows: Row[]) => rows.reduce((min, row) => Math.min(min, time(row.createdAt)), Infinity)
-  return local.length && backup.length ? Math.max(start(local), start(backup)) : 0
+  if (!local.length || !backup.length || start(local) === start(backup)) return 0
+  return Math.max(start(local), start(backup))
 }
 
 /**
@@ -341,7 +346,7 @@ const guessReplacedAt = (local: Row[], backup: Row[]): number => {
  */
 const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<boolean> => {
   const user = reviveDates(snapshot.user)
-  const incoming: Record<(typeof BACKED_UP)[number], Row[]> = {
+  const incoming: Record<BackedUp, Row[]> = {
     plans: snapshot.plan ? [reviveDates(snapshot.plan)] : [],
     workouts: reviveDates(snapshot.workouts ?? []),
     goals: reviveDates(snapshot.goals ?? []),
@@ -353,22 +358,24 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
   try {
     return await store.transaction('rw', store.tables, async () => {
       const changed: Array<[table: string, rows: Row[]]> = []
-      const newIds: Array<{ fields: readonly string[]; ids: Map<number, number | undefined> }> = []
-      let samePlan: number | undefined
+      const newIds = new Map<BackedUp, Map<number, number | undefined>>()
+      // Backup rows that this browser has too, with the local version.
+      const localVersions = new Map<Row, Row>()
+      let samePlan: { mine: number; theirs: number } | undefined
       let replacedAt = 0
 
       for (const table of BACKED_UP) {
         const rows = store.table<Row, number>(table)
         const local = await rows.toArray()
-        const byId = new Map(local.map((row) => [row.id, row]))
+        const byKey = new Map(local.map((row) => [rowKey(row), row]))
         const byName = new Map(local.map((row) => [sharedName(row), row]))
 
         // The backup's version of each local row that it has too.
         const versions = new Map<Row, Row>()
         const unmatched = incoming[table].filter((row) => {
-          const sameId = byId.get(row.id)
-          if (!sameId || time(sameId.createdAt) !== time(row.createdAt)) return true
-          versions.set(sameId, row)
+          const same = byKey.get(rowKey(row))
+          if (!same) return true
+          versions.set(same, row)
           return false
         })
         for (const row of unmatched) {
@@ -376,22 +383,26 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
           if (sameName && !versions.has(sameName)) versions.set(sameName, row)
         }
 
+        versions.forEach((theirs, mine) => localVersions.set(theirs, mine))
+
         if (table === 'plans') {
           for (const [mine, theirs] of versions) {
-            samePlan = theirs.id
+            samePlan = { mine: mine.id, theirs: theirs.id }
             replacedAt = Math.max(time(mine.workoutsReplacedAt), time(theirs.workoutsReplacedAt))
           }
         }
         let removed = new Set<Row>()
-        if (table === 'workouts' && samePlan !== undefined) {
-          const ofPlan = (row: Row) => row.planId === samePlan
-          const sides = [local.filter(ofPlan), incoming.workouts.filter(ofPlan)] as const
+        if (table === 'workouts' && samePlan) {
+          const { mine, theirs } = samePlan
+          const sides = [
+            local.filter((row) => row.planId === mine), incoming.workouts.filter((row) => row.planId === theirs),
+          ] as const
           replacedAt ||= guessReplacedAt(...sides)
           removed = replacedWorkouts(...sides, replacedAt)
         }
 
         const backupIds = new Set(incoming[table].map((row) => row.id))
-        let lastId = [...byId.keys(), ...backupIds].reduce((max, id) => Math.max(max, id ?? 0), 0)
+        let lastId = [...local.map((row) => row.id), ...backupIds].reduce((max, id) => Math.max(max, id ?? 0), 0)
         const ids = new Map<number, number | undefined>()
         const moved: Row[] = []
         const older = new Set<Row>(removed)
@@ -403,15 +414,18 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
           const version = versions.get(row)
           const id = version ? version.id : backupIds.has(row.id) ? (lastId += 1) : row.id
           if (id !== row.id) ids.set(row.id, id)
-          const localStays = !version || changedAt(row) > changedAt(version)
+          // Of a replaced workout, the completed version stays: it is history.
+          const isHistory = table === 'workouts' && row.planId === samePlan?.mine && time(row.createdAt) < replacedAt
+          const localStays = !version || (isHistory && row.completed !== version.completed
+            ? row.completed
+            : changedAt(row) > changedAt(version))
           if (version && localStays) older.add(version)
-          if (localStays && id !== row.id) moved.push({ ...row, id })
+          if (localStays && id !== row.id) moved.push({ ...row, id, originKey: rowKey(version ?? row) })
         }
         await rows.bulkDelete([...ids.keys()])
         await rows.bulkPut(moved)
-        // Written last: the links in backup rows are right already.
         changed.push([table, incoming[table].filter((row) => !older.has(row))])
-        if (ids.size) newIds.push({ fields: REFERENCES[table], ids })
+        if (ids.size) newIds.set(table, ids)
       }
 
       // An account that finished onboarding always wins over a blank new user.
@@ -420,13 +434,13 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
         ? localUser.onboardingComplete
         : changedAt(localUser) > changedAt(user))
       const renumberUser = (await store.users.toCollection().primaryKeys()).some((id) => id !== user.id)
-      if (newIds.length || renumberUser) {
+      if (newIds.size || renumberUser) {
         for (const table of store.tables) {
           if (table.name === 'users') continue
           await table.toCollection().modify((row: Row) => {
             if (renumberUser && 'userId' in row) row.userId = user.id
-            for (const { fields, ids } of newIds) {
-              for (const field of fields) if (ids.has(row[field])) row[field] = ids.get(row[field])
+            for (const [target, ids] of newIds) {
+              for (const field of REFERENCES[target]) if (ids.has(row[field])) row[field] = ids.get(row[field])
             }
           })
         }
@@ -434,10 +448,28 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
 
       if (renumberUser) await store.users.clear()
       await store.users.put(keepLocalUser ? { ...localUser, id: user.id! } : user)
+      // Links between backup rows are right already. A link to a row that is not in the backup,
+      // such as a workout of an older plan, must not reach a local row that has the same id.
+      for (const target of BACKED_UP) {
+        const inBackup = new Set(incoming[target].map((row) => row.id))
+        const localIds = new Set(await store.table(target).toCollection().primaryKeys())
+        for (const [, rows] of changed) {
+          for (const row of rows) {
+            for (const field of REFERENCES[target]) {
+              if (row[field] == null || inBackup.has(row[field])) continue
+              const mine = localVersions.get(row)?.[field]
+              const ids = newIds.get(target)
+              if (mine != null) row[field] = ids?.has(mine) ? ids.get(mine) : mine
+              else if (localIds.has(row[field])) row[field] = undefined
+            }
+          }
+        }
+      }
+      // Written last, so that the new local ids above do not change them.
       for (const [table, rows] of changed) await store.table(table).bulkPut(rows)
       // Kept whichever version of the plan won, for the next merge.
-      if (samePlan !== undefined && replacedAt) {
-        await store.plans.update(samePlan, { workoutsReplacedAt: new Date(replacedAt) })
+      if (samePlan && replacedAt) {
+        await store.plans.update(samePlan.theirs, { workoutsReplacedAt: new Date(replacedAt) })
       }
 
       // One active plan: the one changed last.
@@ -449,7 +481,7 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
       if (backupPlan) {
         await store.plans.bulkPut(active.filter((plan) => plan !== current).map((plan) => ({ ...plan, isActive: false })))
       }
-      return newIds.length > 0
+      return newIds.size > 0
     })
   } finally {
     store.close()

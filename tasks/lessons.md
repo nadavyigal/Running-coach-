@@ -136,3 +136,7 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 ### Lesson: Merging two copies must know about replaced child rows
 - Trigger: Making a plan new again deletes its workouts and adds others with new ids. The backup merge kept both sets, so one plan had double the training.
 - Future Rule: When a merge keeps rows that only one side has, first check which writers delete and add rows in bulk, record the time on the parent row instead of guessing it from the children, and test two merges in a row in both directions.
+
+### Lesson: A local id is not an identity once rows can move
+- Trigger: A merge gave rows new ids. A third browser still had the old ids, did not recognise the rows, and kept two copies. A link to a row outside the backup reached an unrelated local row.
+- Future Rule: Give a row a key that survives a new id, check links whose target is not in the payload, and test merges with three browsers.

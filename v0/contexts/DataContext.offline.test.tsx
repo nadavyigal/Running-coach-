@@ -48,7 +48,8 @@ async function useAsA() {
   suspendLocalData(null)
 }
 
-describe('DataProvider when the server cannot be reached', () => {
+// These wait out the real 3 s backup limit, so they need more than the default 5 s.
+describe('DataProvider when the server cannot be reached', { timeout: 20_000 }, () => {
   beforeEach(async () => {
     suspendLocalData(null)
     resetDatabaseInstance()

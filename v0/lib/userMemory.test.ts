@@ -716,7 +716,7 @@ describe('local data and backups per account', () => {
         scheduledDate: new Date(MONDAY), createdAt: new Date(createdAt), updatedAt: new Date(createdAt), ...extra,
       }) as any
 
-      const merge = async (local: any[], incoming: any[], localRuns: any[] = [], localPlan = plan(), backupPlan = plan()) => {
+      const merge = async (local: any[], incoming: any[], localRuns: any[] = [], localPlan = plan(), backupPlan = plan(), backupRuns: any[] = []) => {
         const api = server()
         const tab = await openTab()
         await tab.bindLocalDataToAccount(ACCOUNT_A)
@@ -725,7 +725,7 @@ describe('local data and backups per account', () => {
         await tab.db.workouts.bulkAdd(local)
         await tab.db.runs.bulkAdd(localRuns)
         await tab.bindLocalDataToAccount('signed-out')
-        api.backups[ACCOUNT_A] = backup('A', { plan: backupPlan, workouts: incoming })
+        api.backups[ACCOUNT_A] = backup('A', { plan: backupPlan, workouts: incoming, runs: backupRuns })
         await tab.bindLocalDataToAccount(ACCOUNT_A)
         return tab
       }
@@ -806,6 +806,55 @@ describe('local data and backups per account', () => {
         const tab = await merge([workout(1, 5, T0)], [done], [linked], plan(), replaced)
         expect((await tab.db.workouts.toArray()).map((row) => row.completed)).toEqual([true])
         expect((await tab.db.runs.toArray())[0].workoutId).toBe(1)
+      })
+
+      it('recognises a workout and a run that another browser moved to a new id', async () => {
+        const base = workout(1, 5, T0)
+        const own = workout(2, 6, EARLIER)
+        const first = await merge(
+          [base, own], [base, workout(2, 7, LATER)], [run(1, 'own', EARLIER)], plan(), plan(), [run(1, 'other', LATER)])
+        const workouts = await first.db.workouts.toArray()
+        const runs = await first.db.runs.toArray()
+        const [mergedPlan] = await first.db.plans.toArray()
+        expect(workouts).toHaveLength(3)
+
+        // The third browser still has the first ids.
+        for (let round = 0; round < 2; round += 1) {
+          await wipeBrowser()
+          const third = await merge([base, own], workouts, [run(1, 'own', EARLIER)], plan(), mergedPlan, runs)
+          expect(await distances(third)).toEqual([5, 6, 7])
+          expect(await notes(third, 'runs')).toEqual(['other', 'own'])
+        }
+      })
+
+      it('a run from the backup does not link to an unrelated local workout', async () => {
+        // The run belongs to an older plan, whose workouts are not in the backup.
+        const linked = { ...run(5, 'of an older plan'), workoutId: 9 }
+        const tab = await merge([workout(9, 5, LATER)], [], [], { ...plan(), createdAt: new Date(LATER) }, { ...plan(), id: 2 }, [linked])
+        expect((await tab.db.runs.toArray()).map((row) => row.workoutId)).toEqual([undefined])
+      })
+
+      it('a run that both browsers have keeps its local link', async () => {
+        const linked = { ...run(5, 'both'), workoutId: 9 }
+        const newer = { ...linked, updatedAt: LATER }
+        const tab = await merge([workout(9, 5, T0)], [], [linked], plan(), { ...plan(), id: 2 }, [newer])
+        expect((await tab.db.runs.toArray()).map((row) => row.workoutId)).toEqual([9])
+      })
+
+      it('keeps the completed copy of a replaced workout, also when the open one changed later', async () => {
+        const replaced = { ...plan(), workoutsReplacedAt: new Date(LATER) }
+        const done = workout(1, 5, T0, { completed: true, updatedAt: new Date(EARLIER) })
+        const open = workout(1, 5, T0, { updatedAt: new Date(LATER) })
+        for (const [local, incoming] of [[open, done], [done, open]]) {
+          const tab = await merge([local], [incoming], [], replaced, replaced)
+          expect((await tab.db.workouts.toArray()).map((row) => row.completed)).toEqual([true])
+          await wipeBrowser()
+        }
+      })
+
+      it('does not record a replacement that did not happen', async () => {
+        const tab = await merge([workout(1, 5, T0)], [workout(1, 5, T0)])
+        expect((await tab.db.plans.get(1))?.workoutsReplacedAt).toBeUndefined()
       })
 
       it('a run of a removed workout does not link to the new workout with the same id', async () => {

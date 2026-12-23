@@ -2,7 +2,7 @@ import { type User } from '@/lib/db'
 import { dbUtils } from '@/lib/dbUtils'
 import { generatePlan, generateFallbackPlan, type PlanData } from '@/lib/planGenerator'
 import { validateOnboardingState } from '@/lib/onboardingStateValidator'
-import { captureLocalDataGuard } from '@/lib/userMemory'
+import { captureLocalDataGuard, writeForCurrentLocalData } from '@/lib/userMemory'
 
 export interface OnboardingResult {
   user: User;
@@ -414,6 +414,14 @@ export class OnboardingManager {
     const requireSameAccount = () => {
       if (!isCurrent()) throw new Error('The account changed before the plan was saved');
     };
+    const savePlan = async (planData: PlanData) => {
+      let planId = 0;
+      const saved = await writeForCurrentLocalData(isCurrent, async () => {
+        planId = await this.createPlanWithConflictPrevention(user, planData);
+      });
+      if (!saved) throw new Error('The account changed before the plan was saved');
+      return planId;
+    };
     try {
       console.log('🎯 Generating training plan for user:', user.id);
       
@@ -422,21 +430,17 @@ export class OnboardingManager {
       console.log('✅ AI plan generation successful');
       
       // Create plan with conflict prevention
-      requireSameAccount();
-      const planId = await this.createPlanWithConflictPrevention(user, planData);
-      return planId;
+      return await savePlan(planData);
     } catch (error) {
       console.warn('⚠️ AI plan generation failed, using fallback:', error);
       
       // Use fallback plan generation
       requireSameAccount();
       const fallbackPlanData = await generateFallbackPlan(user);
-      requireSameAccount();
       console.log('✅ Fallback plan generation successful');
       
       // Create fallback plan with conflict prevention
-      const planId = await this.createPlanWithConflictPrevention(user, fallbackPlanData);
-      return planId;
+      return await savePlan(fallbackPlanData);
     }
   }
 

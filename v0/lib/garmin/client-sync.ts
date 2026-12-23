@@ -2,7 +2,7 @@
 
 import { db, type Run } from '@/lib/db'
 import { updateRun } from '@/lib/dbUtils'
-import { captureLocalDataGuard } from '@/lib/userMemory'
+import { captureLocalDataGuard, writeForCurrentLocalData } from '@/lib/userMemory'
 
 const GARMIN_RUN_MIRROR_LIMIT = 200
 
@@ -53,10 +53,16 @@ export async function mirrorRecentGarminRunsToDexie(userId: number): Promise<num
     throw new Error(payload.error ?? 'Failed to load Garmin runs from CoachRunner')
   }
 
-  // The account changed while the runs were loading.
-  if (!isCurrent()) return 0
+  // Nothing is written if the account changed while the runs were loading.
+  let imported = 0
+  await writeForCurrentLocalData(isCurrent, async () => {
+    imported = await saveRemoteRuns(userId, payload.runs ?? [])
+  })
+  return imported
+}
 
-  const remoteRows = (payload.runs ?? []).filter(
+async function saveRemoteRuns(userId: number, runs: Array<Record<string, unknown>>): Promise<number> {
+  const remoteRows = runs.filter(
     (row) => typeof row.source_activity_id === 'string'
   )
   const remoteIds = new Set(remoteRows.map((row) => row.source_activity_id as string))
@@ -120,6 +126,7 @@ export async function mirrorRecentGarminRunsToDexie(userId: number): Promise<num
 }
 
 export async function triggerRunReportsForNewGarminRuns(userId: number): Promise<void> {
+  const isCurrent = captureLocalDataGuard()
   try {
     const garminRuns = await db.runs
       .where('userId')
@@ -152,11 +159,13 @@ export async function triggerRunReportsForNewGarminRuns(userId: number): Promise
         .then((r) => r.json())
         .then(async (data: { report: unknown; source: string }) => {
           if (!run.id) return
-          await updateRun(run.id, {
+          const runId = run.id
+          const saved = await writeForCurrentLocalData(isCurrent, () => updateRun(runId, {
             runReport: JSON.stringify(data.report),
             runReportSource: data.source as 'ai' | 'fallback',
             runReportCreatedAt: new Date(),
-          })
+          }))
+          if (!saved) return
           window.dispatchEvent(new CustomEvent('run-report-ready', { detail: { runId: run.id } }))
         })
         .catch((err) => {
