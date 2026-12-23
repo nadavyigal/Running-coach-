@@ -1,9 +1,18 @@
+# 2026-12-23: Run report drops only invalid optional data (web)
+
+Current Phase: Bug fix PR open on fix/run-report-optional-data, unmerged.
+Active Story: Bad optional fields drop only themselves; a run without distance or duration gets a labelled fallback and no AI call.
+Next Recommended Story: iOS: leave negative GPS accuracies out of the first, last and average values it sends.
+Blockers: One independent AI review, then founder yes to merge (merge ships the live site).
+Last Validation: 2026-12-23 scripts/check.sh green in 238s: Vitest 1711 passed, 5 skipped.
+Last Updated: 2026-12-23
+
 # 2026-12-23: Run report keeps the run when the id is not a number (web)
 
-Current Phase: Bug fix PR open on fix/run-report-nan, unmerged.
+Current Phase: Bug fix PR #232 merged to main (79235074) and deployed to production 2026-12-23.
 Active Story: iOS sends run.id as a UUID string; the route now treats a non-numeric id as absent and keeps the run data.
 Next Recommended Story: After deploy and OpenAI credits, confirm a real iOS run report has no "Invalid payload" warning.
-Blockers: One AI review, then founder yes to merge (merge ships the live site).
+Blockers: None for the merge; the real iOS check needs OpenAI credits.
 Last Validation: 2026-12-23 scripts/check.sh green in 283s: Vitest 1692 passed, 5 skipped.
 Last Updated: 2026-12-23
 
