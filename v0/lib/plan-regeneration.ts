@@ -1,6 +1,7 @@
 import { type Goal, type Plan, type PlanSetupPreferences } from './db'
 import { dbUtils } from './dbUtils'
 import { generatePlan, generateFallbackPlan, type GeneratePlanOptions } from './planGenerator'
+import { captureLocalDataGuard } from './userMemory'
 
 function mapGoalToTargetDistance(goal: Goal): GeneratePlanOptions['targetDistance'] {
   const metric = goal?.specificTarget?.metric?.toLowerCase?.() || ''
@@ -60,6 +61,7 @@ export async function regenerateTrainingPlan(
   goal: Goal,
   options: RegenerateTrainingPlanOptions = {}
 ): Promise<Plan | null> {
+  const isCurrent = captureLocalDataGuard()
   try {
     const user = await dbUtils.getUserById(userId)
     if (!user) {
@@ -108,6 +110,11 @@ export async function regenerateTrainingPlan(
         ...(typeof totalWeeks === 'number' ? { totalWeeks } : {}),
         ...(planPreferences ? { planPreferences } : {}),
       })
+    }
+
+    if (!isCurrent()) {
+      console.warn('[plan-regeneration] The account changed while the plan was generated; plan dropped')
+      return null
     }
 
     // Deactivate any existing active plans to avoid multiple actives

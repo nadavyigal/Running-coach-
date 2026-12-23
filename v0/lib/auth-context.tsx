@@ -192,6 +192,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null)
       setProfileId(null)
       logger.info('[Auth] User signed out successfully')
+
+      // Work this account started (a plan being generated, a chat reply) must not
+      // finish later and land in the data opened next. Sign-in reloads as well.
+      window.location.reload()
     } catch (error) {
       logger.error('[Auth] Sign out failed:', error)
       throw error

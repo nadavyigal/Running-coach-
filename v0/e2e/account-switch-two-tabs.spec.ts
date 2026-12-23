@@ -6,7 +6,7 @@ const A = '00000000-0000-4000-8000-00000000000a'
 const B = '00000000-0000-4000-8000-00000000000b'
 const T0 = '2026-12-01T08:00:00.000Z'
 
-type Server = { session: string | null; backups: Record<string, any>; offline: boolean; puts: Array<{ owner: string; name: string }> }
+type Server = { session: string | null; backups: Record<string, any>; offline: boolean; authOffline?: boolean; puts: Array<{ owner: string; name: string }> }
 
 const account = (id: string) => ({ id, email: `${id.slice(-1)}@example.test` })
 const backup = (name: string, firstRunId: number, userId = 1) => ({
@@ -19,7 +19,7 @@ const backup = (name: string, firstRunId: number, userId = 1) => ({
 
 async function serve(target: BrowserContext | Page, server: Server) {
   await target.route('**/api/auth/session', (route) =>
-    route.fulfill({ json: { user: server.session ? account(server.session) : null, profileId: null } }))
+    server.authOffline ? route.abort('internetdisconnected') : route.fulfill({ json: { user: server.session ? account(server.session) : null, profileId: null } }))
   await target.route('**/api/auth/logout', (route) => { server.session = null; return route.fulfill({ json: { ok: true } }) })
   await target.route('**/api/auth/login', (route) => {
     server.session = route.request().postDataJSON().email.startsWith('a') ? A : B
@@ -124,7 +124,10 @@ test('sign-in, sign-out and a second account: the other tab follows and data out
   await tab2.getByRole('button', { name: /sync and account/i }).click()
 
   // Sign out in tab 2: tab 1 must leave A's data too.
+  await tab2.evaluate(() => { (window as any).startedAsA = true })
   await tab2.getByRole('button', { name: /sign out/i }).click()
+  // The page starts again, so nothing A had in progress can finish in the next data.
+  await expect.poll(() => tab2.evaluate(() => (window as any).startedAsA ?? 'new page').catch(() => null)).toBe('new page')
   await expect.poll(() => databaseOf(tab2, 'signed-out')).toBeTruthy()
   for (const tab of [tab1, tab2]) await expect(tab.getByText('What is your main goal?')).toBeVisible()
   expect((await rowsOf(tab2, 'signed-out', 'users')).some((row) => row.name === 'A')).toBe(false)
@@ -173,4 +176,43 @@ test('offline start with empty local data creates no user, and reconnecting rest
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect.poll(async () => (await idb(page, database, 'users')).map((row) => row.name)).toEqual(['A'])
   await expect(page.getByText('Could not load account data. Retrying.')).toHaveCount(0)
+})
+
+test('first start after the update while offline does not show an empty app, and the owner gets the old data', async ({ context }) => {
+  await prepare(context)
+  const server: Server = { session: null, backups: {}, offline: false, puts: [] }
+  await serve(context, server)
+  const page = await context.newPage()
+  await page.goto('/today')
+  await expect.poll(async () => (await rowsOf(page, 'signed-out', 'users')).length).toBe(1)
+  const old = (await databaseOf(page, 'signed-out'))!
+  await page.goto('/robots.txt') // same origin, no app code
+  const [guest] = await idb(page, old, 'users')
+  await idb(page, old, 'users', { ...guest, name: 'A', onboardingComplete: true })
+  await idb(page, old, 'subjectiveWellness', { userId: guest.id, date: new Date(T0), notes: 'A slept badly' })
+  // Back to what the version before the update leaves: sync traces, no owner anywhere.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    localStorage.removeItem('runsmart_memory_owner')
+    localStorage.removeItem('runsmart_memory_database')
+    localStorage.setItem('last_sync_timestamp', '2026-12-01T08:00:00.000Z')
+    const deletion = indexedDB.deleteDatabase('RunSmartAccounts')
+    deletion.onsuccess = () => resolve()
+    deletion.onerror = () => reject(deletion.error)
+  }))
+
+  server.session = A
+  server.authOffline = true
+  server.offline = true
+  await page.goto('/today')
+  await expect(page.getByText('Could not verify the account. Please reconnect and reload.')).toBeVisible()
+  await page.waitForTimeout(4000) // past the page's 3 s safety timeout
+  await expect(page.getByText('What is your main goal?')).toHaveCount(0)
+  expect(await databaseOf(page, 'signed-out')).toBeUndefined()
+
+  server.authOffline = false
+  server.offline = false
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => databaseOf(page, A).catch(() => undefined)).toBe(old)
+  await expect.poll(async () => (await rowsOf(page, A, 'users')).map((row) => row.name)).toEqual(['A'])
+  expect((await rowsOf(page, A, 'subjectiveWellness')).map((row) => row.notes)).toEqual(['A slept badly'])
 })

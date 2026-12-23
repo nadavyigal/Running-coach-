@@ -2,6 +2,7 @@ import { type User } from '@/lib/db'
 import { dbUtils } from '@/lib/dbUtils'
 import { generatePlan, generateFallbackPlan, type PlanData } from '@/lib/planGenerator'
 import { validateOnboardingState } from '@/lib/onboardingStateValidator'
+import { captureLocalDataGuard } from '@/lib/userMemory'
 
 export interface OnboardingResult {
   user: User;
@@ -251,6 +252,9 @@ export class OnboardingManager {
     }
 
     this.onboardingInProgress = true;
+    // The plan takes long to generate. If the account changes meanwhile, neither the
+    // plan nor the cleanup below may touch the next account's data.
+    const isCurrent = captureLocalDataGuard();
 
     try {
       console.log('🚀 Starting centralized user creation with profile:', profile);
@@ -260,7 +264,7 @@ export class OnboardingManager {
       if (existingUser) {
         console.log('👤 User already exists, updating instead of creating new:', existingUser.id);
         const updatedUser = await this.updateExistingUser(existingUser, profile);
-        const planId = await this.generateTrainingPlanForUser(updatedUser);
+        const planId = await this.generateTrainingPlanForUser(updatedUser, isCurrent);
         return {
           user: updatedUser,
           planId,
@@ -304,7 +308,7 @@ export class OnboardingManager {
         throw new Error('Failed to retrieve created user');
       }
 
-      const planId = await this.generateTrainingPlanForUser(user);
+      const planId = await this.generateTrainingPlanForUser(user, isCurrent);
       console.log('✅ Training plan created with ID:', planId);
 
       // Step 5: Mark onboarding as complete
@@ -323,7 +327,8 @@ export class OnboardingManager {
 
     } catch (error) {
       console.error('❌ User creation failed during createUserWithProfile:', error);
-      await this.cleanupFailedOnboarding(error); // Pass error for logging
+      if (isCurrent()) await this.cleanupFailedOnboarding(error); // Pass error for logging
+      else this.resetOnboardingState();
       
       return {
         user: null as any,
@@ -405,7 +410,10 @@ export class OnboardingManager {
   /**
    * Generate training plan with unified logic
    */
-  private async generateTrainingPlanForUser(user: User): Promise<number> {
+  private async generateTrainingPlanForUser(user: User, isCurrent: () => boolean): Promise<number> {
+    const requireSameAccount = () => {
+      if (!isCurrent()) throw new Error('The account changed before the plan was saved');
+    };
     try {
       console.log('🎯 Generating training plan for user:', user.id);
       
@@ -414,13 +422,16 @@ export class OnboardingManager {
       console.log('✅ AI plan generation successful');
       
       // Create plan with conflict prevention
+      requireSameAccount();
       const planId = await this.createPlanWithConflictPrevention(user, planData);
       return planId;
     } catch (error) {
       console.warn('⚠️ AI plan generation failed, using fallback:', error);
       
       // Use fallback plan generation
+      requireSameAccount();
       const fallbackPlanData = await generateFallbackPlan(user);
+      requireSameAccount();
       console.log('✅ Fallback plan generation successful');
       
       // Create fallback plan with conflict prevention

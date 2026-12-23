@@ -115,3 +115,7 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 
 ### Lesson: Verify plan eligibility separately from deployment identity
 - Before a deployment, verify the account/team/project/environment and author mapping, then check current official plan capabilities and permitted use. A technically accepted Hobby build is not evidence of commercial eligibility. Do not upgrade, add paid members, change visibility or widen access to bypass a failure; get a concrete founder decision if the existing plan is unsuitable.
+
+### Lesson: Work that waits on the network must check the account again before it writes
+- Trigger: Per-account local databases (PR #211). A plan generated during an account switch was saved into the next account, and onboarding cleanup could delete the next account's rows.
+- Future Rule: Take `captureLocalDataGuard()` before the wait, and write through `writeForCurrentLocalData`. For localStorage items of an account, use `accountItemKey`, because another tab may have moved the shared key to a different account.

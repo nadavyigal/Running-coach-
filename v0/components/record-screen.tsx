@@ -45,6 +45,7 @@ import { useGpsTracking, type GPSPoint } from "@/hooks/use-gps-tracking"
 import { RunSmartBrandMark } from "@/components/run-smart-brand-mark"
 import { useWakeLock } from "@/hooks/use-wake-lock"
 import { RecordingCheckpointService, type RecordingCheckpoint } from "@/lib/recording-checkpoint"
+import { captureLocalDataGuard } from "@/lib/userMemory"
 import { App as CapacitorApp, type AppState } from "@capacitor/app"
 import { isIOSNativeApp } from "@/lib/capacitor-platform"
 
@@ -2334,6 +2335,7 @@ export function RecordScreen() {
   }
 
   const saveRun = async (distance: number, duration: number) => {
+    const isCurrent = captureLocalDataGuard()
     try {
       const user = await resolveCurrentUser()
       if (!user?.id) {
@@ -2393,6 +2395,13 @@ export function RecordScreen() {
         ...(typeof averageAccuracy === 'number' ? { averageAccuracy } : {}),
         gpsMetadata,
       })
+
+      // The account changed while the run was processed: it is saved, but the rest
+      // below would write to the next account's data.
+      if (!isCurrent()) {
+        await checkpointServiceRef.current?.clearCheckpoint(sessionIdRef.current)
+        return
+      }
 
       // Warn user if rejection rate is very high (> 80%)
       const totalPoints = acceptedPointCountRef.current + rejectedPointCountRef.current

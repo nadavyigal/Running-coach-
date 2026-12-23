@@ -1522,6 +1522,9 @@ export function openLocalDatabase(name: string): void {
   waiting.splice(0).forEach((resume) => resume());
 }
 
+/** The database this tab opened last. While isDatabaseSuspended(), it is closed. */
+export const getLocalDatabaseName = (): string => activeDatabaseName;
+
 /** True while the account is changing. Errors from the old account's unfinished work are expected then. */
 export const isDatabaseSuspended = (): boolean => suspended;
 

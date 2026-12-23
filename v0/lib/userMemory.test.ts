@@ -141,6 +141,37 @@ describe('local data and backups per account', () => {
       expect(window.localStorage.getItem('running-shoes')).toBe('A shoes')
       expect(tab.database.getDatabase()).toBeNull()
     })
+
+    it.each(['runsmart_memory_database', 'runsmart_memory_owner'])(
+      'puts every item back if the browser cannot record the switch in %s',
+      async (marker) => {
+        server()
+        const tab = await openTab()
+        await tab.bindLocalDataToAccount(ACCOUNT_B)
+        window.localStorage.setItem('running-shoes', 'B shoes')
+        await tab.bindLocalDataToAccount(ACCOUNT_A)
+        window.localStorage.setItem('running-shoes', 'A shoes')
+        window.localStorage.setItem('last_sync_timestamp', T0)
+        const before = { ...window.localStorage }
+        const original = Storage.prototype.setItem
+        let failed = false
+        const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+          if (key === marker && !failed) {
+            failed = true
+            throw new DOMException('full', 'QuotaExceededError')
+          }
+          return original.call(this, key, value)
+        })
+
+        await expect(tab.bindLocalDataToAccount(ACCOUNT_B)).resolves.toBe(false)
+        setItem.mockRestore()
+
+        expect(failed).toBe(true)
+        expect({ ...window.localStorage }).toEqual(before)
+        expect(await tab.bindLocalDataToAccount(ACCOUNT_B)).toBe(true)
+        expect(window.localStorage.getItem('running-shoes')).toBe('B shoes')
+      },
+    )
   })
 
   describe('returning to an account another browser used meanwhile', () => {
@@ -373,6 +404,42 @@ describe('local data and backups per account', () => {
       expect(await names(tab)).toEqual(['A'])
     })
 
+    it('an account still signed in at the update keeps old data that names no account', async () => {
+      await oldData({ last_sync_timestamp: T0 })
+      const api = server({ [ACCOUNT_A]: backup('A from backup') })
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      expect(await names(tab)).toEqual(['A from backup'])
+      expect(await notes(tab, 'subjectiveWellness')).toEqual(['A private'])
+      expect(api.calls.map((call) => call.method)).toEqual(['GET'])
+    })
+
+    it('a session does not override the account the old data names', async () => {
+      await oldData({ linked_profile_id: 'profile-a' })
+      server({}, { [ACCOUNT_A]: 'profile-a', [ACCOUNT_B]: 'profile-b' })
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_B)
+      expect(await names(tab)).toEqual([])
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      expect(await names(tab)).toEqual(['A'])
+    })
+
+    it.each([true, false])('a sign-in on the page (first look finished: %s) is not a session from before the update', async (finished) => {
+      await oldData({ last_sync_timestamp: T0 })
+      server()
+      const tab = await openTab()
+      const { registerOldDatabase } = await import('./localDatabases')
+      const look = registerOldDatabase()
+      if (finished) await look
+      window.localStorage.setItem('runsmart_auth_user_id', ACCOUNT_B) // what the sign-in forms do first
+      await tab.bindLocalDataToAccount(ACCOUNT_B)
+      expect(await names(tab)).toEqual([])
+      const reloaded = await openTab()
+      window.localStorage.removeItem('runsmart_auth_user_id')
+      await reloaded.bindLocalDataToAccount(ACCOUNT_B)
+      expect(await names(reloaded)).toEqual([])
+    })
+
     it('lost localStorage markers do not hand A data to B', async () => {
       server()
       const tab = await openTab()
@@ -504,6 +571,39 @@ describe('local data and backups per account', () => {
       expect(await tab.resumeLastLocalData()).toBe(true)
       expect(await names(tab)).toEqual(['A'])
       expect(api.calls).toEqual([])
+    })
+
+    it.each([
+      { last_sync_timestamp: T0 },
+      { runsmart_auth_user_id: ACCOUNT_A },
+      { linked_profile_id: 'profile-a' },
+    ])('first start after the update: does not open empty data over old data (%o)', async (items) => {
+      const old = await openTab()
+      await old.db.users.add(user(1, 'A'))
+      old.close()
+      for (const [key, value] of Object.entries(items)) window.localStorage.setItem(key, value as string)
+      const api = server({}, { [ACCOUNT_A]: 'profile-a' })
+      api.offline = true
+      const offline = await openTab()
+      offline.suspendLocalData(null)
+      expect(await offline.resumeLastLocalData()).toBe(false)
+      expect(offline.database.getDatabase()).toBeNull()
+      expect(window.localStorage.getItem('runsmart_memory_owner')).toBeNull()
+
+      api.offline = false
+      const online = await openTab()
+      expect(await online.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(await names(online)).toEqual(['A'])
+    })
+
+    it('first start after the update: data never used with an account still opens', async () => {
+      const old = await openTab()
+      await old.db.users.add(user(1, 'guest'))
+      old.close()
+      const tab = await openTab()
+      tab.suspendLocalData(null)
+      expect(await tab.resumeLastLocalData()).toBe(true)
+      expect(await names(tab)).toEqual(['guest'])
     })
   })
 

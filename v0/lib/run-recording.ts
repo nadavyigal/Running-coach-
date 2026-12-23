@@ -477,8 +477,17 @@ const executePlanAdaptation = async (
   userId: number,
   planId: number,
   run: Run,
-  adaptationReason: AdaptationReason
+  adaptationReason: AdaptationReason,
+  isCurrent: () => boolean
 ): Promise<RunAdaptationResult> => {
+  // The plan takes long to generate. If the account changes meanwhile, nothing is
+  // written: this account keeps its plan, and the next one does not get this plan.
+  const accountChanged: RunAdaptationResult = {
+    status: "failed",
+    reason: adaptationReason,
+    errorMessage: "The account changed before the plan was updated",
+    retryable: false,
+  }
   if (!userId || !planId) {
     return {
       status: "failed",
@@ -530,21 +539,25 @@ const executePlanAdaptation = async (
       })
     }
 
-    await dbUtils.updatePlan(planId, { isActive: false })
+    let nextPlanId = 0
+    const written = await writeForCurrentLocalData(isCurrent, async () => {
+      await dbUtils.updatePlan(planId, { isActive: false })
 
-    const nextPlanId = await dbUtils.createPlan({
-      ...planData.plan,
-      title: `${currentPlan.title} (Adapted)`,
-      description: `${planData.plan.description} Adapted after ${adaptationReason.replace(/_/g, " ")}.`,
-      isActive: true,
-    })
-
-    for (const workout of planData.workouts) {
-      await dbUtils.createWorkout({
-        ...workout,
-        planId: nextPlanId,
+      nextPlanId = await dbUtils.createPlan({
+        ...planData.plan,
+        title: `${currentPlan.title} (Adapted)`,
+        description: `${planData.plan.description} Adapted after ${adaptationReason.replace(/_/g, " ")}.`,
+        isActive: true,
       })
-    }
+
+      for (const workout of planData.workouts) {
+        await dbUtils.createWorkout({
+          ...workout,
+          planId: nextPlanId,
+        })
+      }
+    })
+    if (!written) return accountChanged
 
     await fetch("/api/plan/adjustments", {
       method: "POST",
@@ -605,6 +618,7 @@ const executePlanAdaptation = async (
       planId: nextPlanId,
     }
   } catch (error) {
+    if (!isCurrent()) return accountChanged
     console.warn("Failed to trigger plan adaptation", error)
     dispatchWindowEvent("plan-adaptation-failed", {
       userId,
@@ -624,6 +638,7 @@ export async function retryPostRunAdaptation(input: {
   runId: number
   adaptationReason: AdaptationReason
 }): Promise<RunAdaptationResult> {
+  const isCurrent = captureLocalDataGuard()
   const run = await dbUtils.getRunById(input.runId)
   if (!run) {
     return {
@@ -633,7 +648,7 @@ export async function retryPostRunAdaptation(input: {
       retryable: false,
     }
   }
-  return executePlanAdaptation(input.userId, input.planId, run, input.adaptationReason)
+  return executePlanAdaptation(input.userId, input.planId, run, input.adaptationReason, isCurrent)
 }
 
 const resolveRunDate = (run: Run) => normalizeDate(run.completedAt ?? run.createdAt)
@@ -857,7 +872,11 @@ export async function recordRunWithSideEffects(
     completedAt,
   }
 
-  const runId = await dbUtils.createRun(runData)
+  let runId = 0
+  const saved = await writeForCurrentLocalData(isCurrent, async () => {
+    runId = await dbUtils.createRun(runData)
+  })
+  if (!saved) throw new Error("The account changed before the run was saved")
   void trackAnalyticsEvent("run_saved", {
     run_id: runId,
     distance_km: distanceKm,
@@ -884,7 +903,10 @@ export async function recordRunWithSideEffects(
     updatedAt: new Date(),
   }
 
-  const matchedWorkout = await confirmWorkoutCompletion(runRecord, workoutCandidate)
+  let matchedWorkout: Workout | null = null
+  await writeForCurrentLocalData(isCurrent, async () => {
+    matchedWorkout = await confirmWorkoutCompletion(runRecord, workoutCandidate)
+  })
   const linkedWorkoutId =
     matchedWorkout?.id ?? (typeof resolvedWorkoutId === "number" ? resolvedWorkoutId : undefined)
   let adaptationReason: AdaptationReason | null = null
@@ -898,7 +920,8 @@ export async function recordRunWithSideEffects(
         runRecord.userId,
         matchedWorkout.planId,
         runRecord,
-        adaptationReason
+        adaptationReason,
+        isCurrent
       )
     }
   }
@@ -916,7 +939,7 @@ export async function recordRunWithSideEffects(
       console.warn("Failed to update goal progress for run", error)
     }
 
-    await trackLocationQualityFromRun(input, completedAt)
+    await writeForCurrentLocalData(isCurrent, () => trackLocationQualityFromRun(input, completedAt))
 
     dispatchWindowEvent("run-saved", {
       userId: input.userId,

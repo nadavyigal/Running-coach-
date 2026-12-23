@@ -12,6 +12,7 @@ import {
   suspendLocalData,
   syncUserMemory,
 } from "@/lib/userMemory"
+import { registerOldDatabase } from "@/lib/localDatabases"
 import { SIGNED_OUT_OWNER } from "@/lib/userMemoryOwner"
 import { useAuth } from "@/lib/auth-context"
 import { useGarminRealtime } from "@/lib/hooks/useGarminRealtime"
@@ -132,6 +133,10 @@ function calculateAllTimeStats(runs: Run[]): AllTimeStats {
 export function DataProvider({ children }: { children: React.ReactNode }) {
   const { user, loading, sessionUnavailable } = useAuth()
   const owner = loading || sessionUnavailable ? null : user?.id ?? SIGNED_OUT_OWNER
+  // Note what this browser said about old data before anyone can sign in on this page.
+  useEffect(() => {
+    registerOldDatabase().catch((err) => console.warn("[DataContext] Could not look up old local data:", err))
+  }, [])
   // A keyed provider drops the previous account's entire state synchronously.
   // Old refresh promises can only update their unmounted instance.
   return (
@@ -351,7 +356,21 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
 
   useEffect(() => {
     if (!unavailable) return
-    resumeLastLocalData().catch((err) => console.error("[DataContext] Failed to open local data:", err))
+    const reload = () => window.location.reload()
+    let cancelled = false
+    resumeLastLocalData()
+      .catch((err) => {
+        console.error("[DataContext] Failed to open local data:", err)
+        return false
+      })
+      .then((opened) => {
+        // Nothing could be opened safely: the page shows the error above until the connection is back.
+        if (!opened && !cancelled) window.addEventListener("online", reload, { once: true })
+      })
+    return () => {
+      cancelled = true
+      window.removeEventListener("online", reload)
+    }
   }, [unavailable])
 
   // Initial load, and again whenever the signed-in account changes: the account's

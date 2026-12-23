@@ -2,7 +2,7 @@ import Dexie from 'dexie'
 import type { Goal, Plan, Route, Run, User, Workout } from '@/lib/db'
 import { db, openLocalDatabase, RunSmartDB, suspendDatabase } from '@/lib/db'
 import { dbUtils } from '@/lib/dbUtils'
-import { claimDatabase, findDatabase, registerOldDatabase } from '@/lib/localDatabases'
+import { claimDatabase, DATABASE_STORAGE_KEY, findDatabase, hasAccountDatabase, registerOldDatabase } from '@/lib/localDatabases'
 import { logger } from '@/lib/logger'
 import { DATABASE } from '@/lib/constants'
 import { SIGNED_OUT_OWNER, USER_MEMORY_OWNER_HEADER } from '@/lib/userMemoryOwner'
@@ -129,8 +129,6 @@ export const buildUserMemorySnapshot = async (userId: number): Promise<UserMemor
 
 // The account whose data this browser opened last.
 const OWNER_STORAGE_KEY = 'runsmart_memory_owner'
-// The database that the account items in localStorage (below) belong to.
-const DATABASE_STORAGE_KEY = 'runsmart_memory_database'
 // `capturedAt` of the backup an account's local data last matched.
 const syncedKey = (owner: string) => `runsmart_memory_synced:${owner}`
 
@@ -162,24 +160,18 @@ export const suspendLocalData = (nextOwner: string | null): void => {
   suspendDatabase()
 }
 
-/** Moves localStorage items from one key to another. On failure everything is put back. */
-const moveItems = (moves: Array<[from: string, to: string]>): void => {
+/** Applies localStorage changes in order; null removes a key. On failure everything is put back. */
+const changeStorage = (changes: Array<[key: string, value: string | null]>): void => {
   const storage = window.localStorage
-  const done: Array<[from: string, to: string, value: string]> = []
+  const before = new Map(changes.map(([key]) => [key, storage.getItem(key)]))
+  const apply = ([key, value]: [string, string | null]) =>
+    value === null ? storage.removeItem(key) : storage.setItem(key, value)
   try {
-    for (const [from, to] of moves) {
-      const value = storage.getItem(from)
-      if (value === null) continue
-      // Remove first: a long GPS checkpoint may not fit twice.
-      storage.removeItem(from)
-      done.push([from, to, value])
-      storage.setItem(to, value)
-    }
+    changes.forEach(apply)
   } catch (error) {
-    for (const [from, to, value] of done.reverse()) {
-      storage.removeItem(to)
-      storage.setItem(from, value)
-    }
+    // Remove first, so there is room for the old values.
+    for (const key of before.keys()) storage.removeItem(key)
+    before.forEach((value, key) => apply([key, value]))
     throw error
   }
 }
@@ -190,22 +182,25 @@ const openAs = (owner: string, name: string): void => {
   const previous = storage.getItem(DATABASE_STORAGE_KEY) ?? DATABASE.NAME
   suspendLocalData(null)
 
+  const changes: Array<[string, string | null]> = []
   if (previous !== name) {
+    // First: from here a tab still on `previous` sets its own items aside (accountItemKey).
+    changes.push([DATABASE_STORAGE_KEY, name])
     const keys = Object.keys(storage)
     const isAccountItem = (key: string) =>
       ACCOUNT_ITEMS.includes(key) || ACCOUNT_ITEM_PREFIXES.some((prefix) => key.startsWith(prefix))
     const suffix = `::${name}`
-    moveItems([
-      ...keys.filter((key) => isAccountItem(key) && !key.includes('::')).map((key): [string, string] => [key, `${key}::${previous}`]),
-      ...keys.filter((key) => key.endsWith(suffix)).map((key): [string, string] => [key, key.slice(0, -suffix.length)]),
-    ])
-    window.sessionStorage.removeItem('recording_recovery')
-    storage.setItem(DATABASE_STORAGE_KEY, name)
+    // Remove before set: a long GPS checkpoint may not fit twice.
+    const move = (from: string, to: string) => changes.push([from, null], [to, storage.getItem(from)])
+    keys.filter((key) => isAccountItem(key) && !key.includes('::')).forEach((key) => move(key, `${key}::${previous}`))
+    keys.filter((key) => key.endsWith(suffix)).forEach((key) => move(key, key.slice(0, -suffix.length)))
   }
   if (storage.getItem(OWNER_STORAGE_KEY) !== owner) {
-    SYNC_CHECKPOINTS.forEach((key) => storage.removeItem(key))
-    storage.setItem(OWNER_STORAGE_KEY, owner)
+    SYNC_CHECKPOINTS.forEach((key) => changes.push([key, null]))
+    changes.push([OWNER_STORAGE_KEY, owner])
   }
+  changeStorage(changes)
+  if (previous !== name) window.sessionStorage.removeItem('recording_recovery')
 
   boundOwner = owner
   openLocalDatabase(name)
@@ -334,7 +329,7 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
 const bindOnce = async (sessionOwner: string, isCurrent: () => boolean): Promise<boolean> => {
   if (boundOwner === sessionOwner && (await db.users.count()) > 0) return isCurrent()
 
-  await registerOldDatabase()
+  await registerOldDatabase(sessionOwner === SIGNED_OUT_OWNER ? null : sessionOwner)
   const own = await findDatabase(sessionOwner)
   if (!isCurrent()) return false
 
@@ -431,7 +426,11 @@ export const bindLocalDataToAccount = (sessionOwner: string): Promise<boolean> =
 export const resumeLastLocalData = async (): Promise<boolean> => {
   if (typeof window === 'undefined') return false
   await registerOldDatabase()
-  const owner = window.localStorage.getItem(OWNER_STORAGE_KEY) ?? SIGNED_OUT_OWNER
+  const lastOwner = window.localStorage.getItem(OWNER_STORAGE_KEY)
+  // First start after the update: old data here may be an account's. Opening the empty
+  // signed-out data instead would look like a loss, so wait until the session is known.
+  if (!lastOwner && (await hasAccountDatabase())) return false
+  const owner = lastOwner ?? SIGNED_OUT_OWNER
   if (owner === SIGNED_OUT_OWNER) return bindLocalDataToAccount(owner)
   const own = await findDatabase(owner)
   return own?.hasUser ? bindLocalDataToAccount(owner) : false

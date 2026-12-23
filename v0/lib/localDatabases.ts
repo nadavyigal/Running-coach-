@@ -11,12 +11,17 @@ import { SIGNED_OUT_OWNER } from '@/lib/userMemoryOwner'
 /** Data from before owners were recorded that may belong to an account. Kept, but shown to nobody without proof. */
 const UNVERIFIED_OWNER = 'unverified'
 
+// The database that the account items in localStorage (lib/userMemory.ts) belong to.
+export const DATABASE_STORAGE_KEY = 'runsmart_memory_database'
+
 type LocalDatabase = {
   name: string
   owner: string
   /** What localStorage said about the owner when an unverified database was first seen. */
   signedInAs?: string | null
   linkedProfile?: string | null
+  /** It named no account, and the session has not been checked yet (offline at the first start). */
+  sessionUnknown?: boolean
 }
 
 class Registry extends Dexie {
@@ -48,29 +53,59 @@ const hasUser = async (name: string): Promise<boolean> => {
 
 const newDatabaseName = () => `${DATABASE.NAME}:${crypto.randomUUID()}`
 
+const recordOldDatabase = async (
+  signedInAs: string | null,
+  linkedProfile: string | null,
+  usedWithAccount: boolean,
+  session: string | null | undefined,
+): Promise<void> =>
+  withRegistry(async (registry) => {
+    const { databases } = registry
+    const known = await databases.get(DATABASE.NAME)
+    if (known && !known.sessionUnknown) return
+
+    const firstLook: LocalDatabase = known ?? (usedWithAccount && (await hasUser(DATABASE.NAME))
+      ? {
+          name: DATABASE.NAME, owner: UNVERIFIED_OWNER, signedInAs, linkedProfile,
+          ...(signedInAs || linkedProfile ? {} : { sessionUnknown: true }),
+        }
+      : { name: DATABASE.NAME, owner: SIGNED_OUT_OWNER })
+    await registry.transaction('rw', databases, async () => {
+      // Another tab may have recorded it meanwhile; the first record stands.
+      const { sessionUnknown, ...row } = (await databases.get(DATABASE.NAME)) ?? firstLook
+      if (sessionUnknown && session === undefined) await databases.put({ ...row, sessionUnknown })
+      // The sign-in forms store the account id before the session exists, so a session
+      // without that id is older than the update, and the old data is that account's.
+      else await databases.put(sessionUnknown ? { ...row, signedInAs: signedInAs ? null : session ?? null } : row)
+    })
+  })
+
+let lastRecord: Promise<void> = Promise.resolve()
+
 /**
  * Records the owner of the database older versions used. Runs before anything else
  * in a page, so a sign-in made later in the page cannot pass as earlier ownership.
+ * `session` is the signed-in account, null when signed out, and left out while unknown.
  */
-export const registerOldDatabase = (): Promise<void> =>
-  withRegistry(async ({ databases }) => {
-    if (await databases.get(DATABASE.NAME)) return
+export const registerOldDatabase = (session?: string | null): Promise<void> => {
+  const stored = (key: string) => window.localStorage.getItem(key)
+  const signedInAs = stored('runsmart_auth_user_id')
+  const linkedProfile = stored('linked_profile_id')
+  const usedWithAccount = Boolean(
+    signedInAs || linkedProfile ||
+    ['device_migration_complete', 'initial_sync_complete', 'last_sync_timestamp', 'plan_workout_sync_complete_v2'].some(stored)
+  )
+  const record = () => recordOldDatabase(signedInAs, linkedProfile, usedWithAccount, session)
+  return (lastRecord = lastRecord.then(record, record))
+}
 
-    const stored = (key: string) => window.localStorage.getItem(key)
-    const signedInAs = stored('runsmart_auth_user_id')
-    const linkedProfile = stored('linked_profile_id')
-    const usedWithAccount = Boolean(
-      signedInAs || linkedProfile ||
-      ['device_migration_complete', 'initial_sync_complete', 'last_sync_timestamp', 'plan_workout_sync_complete_v2'].some(stored)
-    )
-    const row: LocalDatabase = usedWithAccount && (await hasUser(DATABASE.NAME))
-      ? { name: DATABASE.NAME, owner: UNVERIFIED_OWNER, signedInAs, linkedProfile }
-      : { name: DATABASE.NAME, owner: SIGNED_OUT_OWNER }
-    // Another tab may have recorded it meanwhile; the first record stands.
-    await databases.add(row).catch((error) => {
-      if (error?.name !== 'ConstraintError') throw error
-    })
-  })
+/** True if this browser holds data of an account, or old data that may be an account's. */
+export const hasAccountDatabase = (): Promise<boolean> =>
+  withRegistry(async ({ databases }) => (await databases.where('owner').notEqual(SIGNED_OUT_OWNER).count()) > 0)
+
+/** The localStorage key for an account item of `database`: set aside while another database's items are in place. */
+export const accountItemKey = (item: string, database: string): string =>
+  (window.localStorage.getItem(DATABASE_STORAGE_KEY) ?? DATABASE.NAME) === database ? item : `${item}::${database}`
 
 export const findDatabase = (owner: string): Promise<{ name: string; hasUser: boolean } | null> =>
   withRegistry(async ({ databases }) => {

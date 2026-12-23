@@ -1,11 +1,14 @@
-import { db } from './db';
+import { db, getLocalDatabaseName, isDatabaseSuspended, RunSmartDB } from './db';
 import type { ActiveRecordingSession } from './db';
 import type { GPSPoint } from '@/hooks/use-gps-tracking';
+import { accountItemKey } from '@/lib/localDatabases';
 
 const LOCAL_STORAGE_KEY = 'active_recording_checkpoint';
 
 export interface RecordingCheckpoint {
   sessionId?: number;
+  /** The account database this run belongs to. Older checkpoints do not have it. */
+  database?: string;
   userId: number;
   status: 'recording' | 'paused' | 'interrupted';
   startedAt: number; // timestamp
@@ -25,9 +28,35 @@ export interface RecordingCheckpoint {
 
 export class RecordingCheckpointService {
   private sessionId: number | undefined;
+  // The data open when the recording screen loaded. A run stays with it, also when
+  // another tab (or this one) moves to a different account while recording.
+  private readonly database = getLocalDatabaseName();
 
   constructor(_userId: number) {
     // userId not currently used but kept for API consistency
+  }
+
+  private get storageKey(): string {
+    return accountItemKey(LOCAL_STORAGE_KEY, this.database);
+  }
+
+  /** The stored checkpoint, unless it belongs to another account's data. */
+  private readLocal(): RecordingCheckpoint | null {
+    const json = localStorage.getItem(this.storageKey);
+    if (!json) return null;
+    const checkpoint: RecordingCheckpoint = JSON.parse(json);
+    return checkpoint.database && checkpoint.database !== this.database ? null : checkpoint;
+  }
+
+  /** Runs `work` on this run's own database, also when the tab has another one open. */
+  private async withSessions<T>(work: (sessions: RunSmartDB['activeRecordingSessions']) => Promise<T>): Promise<T> {
+    if (!isDatabaseSuspended() && getLocalDatabaseName() === this.database) return work(db.activeRecordingSessions);
+    const own = new RunSmartDB(this.database);
+    try {
+      return await work(own.activeRecordingSessions);
+    } finally {
+      own.close();
+    }
   }
 
   /**
@@ -36,6 +65,7 @@ export class RecordingCheckpointService {
   saveToLocalStorage(checkpoint: RecordingCheckpoint): void {
     try {
       checkpoint.lastCheckpointAt = Date.now();
+      checkpoint.database = this.database;
 
       // Check localStorage size limit (5MB typical)
       const checkpointJson = JSON.stringify(checkpoint);
@@ -47,7 +77,7 @@ export class RecordingCheckpointService {
         checkpoint.gpsPath = checkpoint.gpsPath.slice(-10000);
       }
 
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(checkpoint));
+      localStorage.setItem(this.storageKey, JSON.stringify(checkpoint));
       if (checkpoint.sessionId !== undefined) {
         this.sessionId = checkpoint.sessionId;
       }
@@ -66,12 +96,10 @@ export class RecordingCheckpointService {
    */
   async flushToDatabase(): Promise<void> {
     try {
-      const checkpointJson = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (!checkpointJson) {
+      const checkpoint = this.readLocal();
+      if (!checkpoint) {
         return;
       }
-
-      const checkpoint: RecordingCheckpoint = JSON.parse(checkpointJson);
 
       // Prepare session data for database
       const sessionData = {
@@ -97,7 +125,7 @@ export class RecordingCheckpointService {
 
       if (checkpoint.sessionId) {
         // Update existing session
-        await db.activeRecordingSessions.update(checkpoint.sessionId, sessionData);
+        await this.withSessions((sessions) => sessions.update(checkpoint.sessionId!, sessionData));
         this.sessionId = checkpoint.sessionId;
       } else {
         // Create new session
@@ -105,12 +133,12 @@ export class RecordingCheckpointService {
           ...sessionData,
           createdAt: new Date(),
         } as ActiveRecordingSession;
-        const id = await db.activeRecordingSessions.add(newSessionData);
+        const id = await this.withSessions((sessions) => sessions.add(newSessionData));
         this.sessionId = Number(id);
 
         // Update localStorage with the new session ID
         checkpoint.sessionId = Number(id);
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(checkpoint));
+        localStorage.setItem(this.storageKey, JSON.stringify(checkpoint));
       }
 
       console.log('[Checkpoint] Flushed to IndexedDB, session ID:', this.sessionId);
@@ -128,9 +156,8 @@ export class RecordingCheckpointService {
       let localSession: ActiveRecordingSession | null = null;
 
       // Check localStorage first (most recent)
-      const localCheckpoint = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (localCheckpoint) {
-        const checkpoint: RecordingCheckpoint = JSON.parse(localCheckpoint);
+      const checkpoint = this.readLocal();
+      if (checkpoint) {
         if (checkpoint.userId === userId && checkpoint.status !== 'interrupted') {
           // Convert to ActiveRecordingSession format
           localSession = {
@@ -165,11 +192,11 @@ export class RecordingCheckpointService {
       }
 
       // Check IndexedDB for incomplete sessions
-      const sessions = await db.activeRecordingSessions
+      const sessions = await this.withSessions((table) => table
         .where('userId')
         .equals(userId)
         .filter(s => s.status === 'recording' || s.status === 'paused')
-        .toArray();
+        .toArray());
 
       if (sessions.length > 0) {
         // Return the most recent session
@@ -194,15 +221,16 @@ export class RecordingCheckpointService {
   async clearCheckpoint(sessionId?: number): Promise<void> {
     try {
       // Clear localStorage
-      localStorage.removeItem(LOCAL_STORAGE_KEY);
+      localStorage.removeItem(this.storageKey);
 
       // Clear from IndexedDB if sessionId provided
       if (sessionId) {
-        await db.activeRecordingSessions.delete(sessionId);
+        await this.withSessions((sessions) => sessions.delete(sessionId));
         console.log('[Checkpoint] Cleared session:', sessionId);
       } else if (this.sessionId) {
-        await db.activeRecordingSessions.delete(this.sessionId);
-        console.log('[Checkpoint] Cleared session:', this.sessionId);
+        const ownId = this.sessionId;
+        await this.withSessions((sessions) => sessions.delete(ownId));
+        console.log('[Checkpoint] Cleared session:', ownId);
         this.sessionId = undefined;
       }
     } catch (e) {
@@ -216,31 +244,27 @@ export class RecordingCheckpointService {
    */
   async clearAllIncompleteSessions(userId: number): Promise<number> {
     try {
-      const localCheckpoint = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (localCheckpoint) {
-        try {
-          const checkpoint: RecordingCheckpoint = JSON.parse(localCheckpoint);
-          if (checkpoint.userId === userId) {
-            localStorage.removeItem(LOCAL_STORAGE_KEY);
-          }
-        } catch {
-          // Malformed checkpoint should not block recovery/discard flows.
-          localStorage.removeItem(LOCAL_STORAGE_KEY);
+      try {
+        if (this.readLocal()?.userId === userId) {
+          localStorage.removeItem(this.storageKey);
         }
+      } catch {
+        // Malformed checkpoint should not block recovery/discard flows.
+        localStorage.removeItem(this.storageKey);
       }
 
-      const sessions = await db.activeRecordingSessions
+      const sessions = await this.withSessions((table) => table
         .where('userId')
         .equals(userId)
         .filter(s => s.status === 'recording' || s.status === 'paused')
-        .toArray();
+        .toArray());
 
       const sessionIds = sessions
         .map(session => session.id)
         .filter((id): id is number => typeof id === 'number');
 
       if (sessionIds.length > 0) {
-        await db.activeRecordingSessions.bulkDelete(sessionIds);
+        await this.withSessions((table) => table.bulkDelete(sessionIds));
       }
 
       this.sessionId = undefined;
@@ -258,19 +282,18 @@ export class RecordingCheckpointService {
     try {
       const id = sessionId || this.sessionId;
       if (id !== undefined) {
-        await db.activeRecordingSessions.update(id, {
+        await this.withSessions((sessions) => sessions.update(id, {
           status: 'interrupted',
           updatedAt: new Date(),
-        } as Partial<ActiveRecordingSession>);
+        } as Partial<ActiveRecordingSession>));
         console.log('[Checkpoint] Marked session as interrupted:', id);
       }
 
       // Also update localStorage if present
-      const localCheckpoint = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (localCheckpoint) {
-        const checkpoint: RecordingCheckpoint = JSON.parse(localCheckpoint);
+      const checkpoint = this.readLocal();
+      if (checkpoint) {
         checkpoint.status = 'interrupted';
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(checkpoint));
+        localStorage.setItem(this.storageKey, JSON.stringify(checkpoint));
       }
     } catch (e) {
       console.error('[Checkpoint] Failed to mark as interrupted:', e);

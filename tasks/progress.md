@@ -1,10 +1,10 @@
 # 2026-12-23: #211 local data kept per account
 
-Current Phase: PR #211 merged with main; three P1 findings fixed; awaiting two independent reviews and the founder's merge yes.
+Current Phase: PR #211: review findings A to E fixed, each with a test that failed first.
 Active Story: Each account has its own IndexedDB database; nothing local is deleted on sign-out or switch (founder decision 2026-12-23).
-Next Recommended Story: Two reviews of this head, then founder merge decision (merge ships the live site).
-Blockers: Reviews, founder yes. No server migration.
-Last Validation: 27 storage tests, 3 Chrome two-tab scenarios repeated 4 times, local build, lint and typechecks; check.sh result is on PR #211.
+Next Recommended Story: Two independent reviews of the final commit (verdicts on PR #211), merge if all green, then check the live site.
+Blockers: None known. No server migration.
+Last Validation: scripts/check.sh green; 4 Chrome account scenarios repeated 4 times, 16 of 16 passed; review verdicts are on the PR.
 Last Updated: 2026-12-23
 
 # 2026-12-23: Clear four dependency advisories blocking CI (web)
