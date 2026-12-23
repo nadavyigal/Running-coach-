@@ -307,24 +307,30 @@ const sharedName = (row: Row): string | undefined => {
 }
 
 /**
- * Making a plan new again removes all its workouts and adds others. So if every workout
- * of one side was created after the oldest of the other side, that side replaced them,
- * and the other side's older ones must go: together they would double the training.
- * Completed ones stay as history, and take the place of the new workout of that day.
+ * Making a plan new again removes all its workouts and adds others. Open workouts from
+ * before that must go from both sides: together they would double the training.
+ * Completed ones stay as history, and take the place of the new workout of that day,
+ * except where one side already has both.
  */
-const replacedWorkouts = (local: Row[], backup: Row[]): Set<Row> => {
-  if (!local.length || !backup.length) return new Set()
-  const start = (rows: Row[]) => rows.reduce((min, row) => Math.min(min, time(row.createdAt)), Infinity)
-  const [older, newer] = start(local) < start(backup) ? [local, backup] : [backup, local]
+const replacedWorkouts = (local: Row[], backup: Row[], replacedAt: number): Set<Row> => {
   const key = (row: Row) => `${row.id} ${time(row.createdAt)}`
-  const shared = new Set(newer.map(key))
-  const replaced = older.filter((row) => time(row.createdAt) < start(newer) && !shared.has(key(row)))
   const day = (row: Row) => new Date(row.scheduledDate).toDateString()
-  const doneDays = new Set(replaced.filter((row) => row.completed).map(day))
-  return new Set([
-    ...replaced.filter((row) => !row.completed),
-    ...newer.filter((row) => !row.completed && doneDays.has(day(row))),
-  ])
+  const isOld = (row: Row) => time(row.createdAt) < replacedAt
+  const all = [...local, ...backup]
+  const done = new Set(all.filter((row) => row.completed).map(key))
+  const removed = new Set(all.filter((row) => isOld(row) && !done.has(key(row))))
+  for (const [side, other] of [[local, backup], [backup, local]] as const) {
+    const known = new Set(side.map(key))
+    const doneDays = new Set(other.filter((row) => row.completed && isOld(row) && !known.has(key(row))).map(day))
+    side.filter((row) => !isOld(row) && !done.has(key(row)) && doneDays.has(day(row))).forEach((row) => removed.add(row))
+  }
+  return removed
+}
+
+// Plans changed before `workoutsReplacedAt` existed: the side whose oldest workout is newer replaced them.
+const guessReplacedAt = (local: Row[], backup: Row[]): number => {
+  const start = (rows: Row[]) => rows.reduce((min, row) => Math.min(min, time(row.createdAt)), Infinity)
+  return local.length && backup.length ? Math.max(start(local), start(backup)) : 0
 }
 
 /**
@@ -349,6 +355,7 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
       const changed: Array<[table: string, rows: Row[]]> = []
       const newIds: Array<{ fields: readonly string[]; ids: Map<number, number | undefined> }> = []
       let samePlan: number | undefined
+      let replacedAt = 0
 
       for (const table of BACKED_UP) {
         const rows = store.table<Row, number>(table)
@@ -369,11 +376,19 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
           if (sameName && !versions.has(sameName)) versions.set(sameName, row)
         }
 
-        if (table === 'plans' && versions.size) samePlan = incoming.plans[0]?.id
-        const ofPlan = (row: Row) => row.planId === samePlan
-        const removed = table === 'workouts' && samePlan !== undefined
-          ? replacedWorkouts(local.filter(ofPlan), incoming.workouts.filter(ofPlan))
-          : new Set<Row>()
+        if (table === 'plans') {
+          for (const [mine, theirs] of versions) {
+            samePlan = theirs.id
+            replacedAt = Math.max(time(mine.workoutsReplacedAt), time(theirs.workoutsReplacedAt))
+          }
+        }
+        let removed = new Set<Row>()
+        if (table === 'workouts' && samePlan !== undefined) {
+          const ofPlan = (row: Row) => row.planId === samePlan
+          const sides = [local.filter(ofPlan), incoming.workouts.filter(ofPlan)] as const
+          replacedAt ||= guessReplacedAt(...sides)
+          removed = replacedWorkouts(...sides, replacedAt)
+        }
 
         const backupIds = new Set(incoming[table].map((row) => row.id))
         let lastId = [...byId.keys(), ...backupIds].reduce((max, id) => Math.max(max, id ?? 0), 0)
@@ -420,6 +435,10 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
       if (renumberUser) await store.users.clear()
       await store.users.put(keepLocalUser ? { ...localUser, id: user.id! } : user)
       for (const [table, rows] of changed) await store.table(table).bulkPut(rows)
+      // Kept whichever version of the plan won, for the next merge.
+      if (samePlan !== undefined && replacedAt) {
+        await store.plans.update(samePlan, { workoutsReplacedAt: new Date(replacedAt) })
+      }
 
       // One active plan: the one changed last.
       const active = (await store.plans.toArray()).filter((plan) => plan.isActive)

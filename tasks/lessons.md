@@ -135,4 +135,4 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 
 ### Lesson: Merging two copies must know about replaced child rows
 - Trigger: Making a plan new again deletes its workouts and adds others with new ids. The backup merge kept both sets, so one plan had double the training.
-- Future Rule: When a merge keeps rows that only one side has, first check which writers delete and add rows in bulk, and test the merge after each of them in both directions.
+- Future Rule: When a merge keeps rows that only one side has, first check which writers delete and add rows in bulk, record the time on the parent row instead of guessing it from the children, and test two merges in a row in both directions.

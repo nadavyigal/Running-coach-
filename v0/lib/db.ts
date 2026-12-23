@@ -812,6 +812,7 @@ export interface Plan {
   planType: 'basic' | 'advanced' | 'periodized';
   raceGoalId?: number; // Link to race goal
   periodization?: PeriodizationPhase[]; // Periodization phases
+  workoutsReplacedAt?: Date; // Set when all workouts are replaced; a backup merge drops open older ones
   targetDistance?: number; // kilometers
   targetTime?: number; // seconds
   fitnessLevel?: 'beginner' | 'intermediate' | 'advanced';

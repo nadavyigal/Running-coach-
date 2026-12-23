@@ -716,16 +716,16 @@ describe('local data and backups per account', () => {
         scheduledDate: new Date(MONDAY), createdAt: new Date(createdAt), updatedAt: new Date(createdAt), ...extra,
       }) as any
 
-      const merge = async (local: any[], incoming: any[], localRuns: any[] = []) => {
+      const merge = async (local: any[], incoming: any[], localRuns: any[] = [], localPlan = plan(), backupPlan = plan()) => {
         const api = server()
         const tab = await openTab()
         await tab.bindLocalDataToAccount(ACCOUNT_A)
         await tab.db.users.add(user(1, 'A'))
-        await tab.db.plans.add(plan())
+        await tab.db.plans.add(localPlan)
         await tab.db.workouts.bulkAdd(local)
         await tab.db.runs.bulkAdd(localRuns)
         await tab.bindLocalDataToAccount('signed-out')
-        api.backups[ACCOUNT_A] = backup('A', { plan: plan(), workouts: incoming })
+        api.backups[ACCOUNT_A] = backup('A', { plan: backupPlan, workouts: incoming })
         await tab.bindLocalDataToAccount(ACCOUNT_A)
         return tab
       }
@@ -754,6 +754,58 @@ describe('local data and backups per account', () => {
           workout(2, 8, LATER), workout(3, 9, LATER, { day: 'Tue', scheduledDate: new Date(TUESDAY) }),
         ])
         expect(await distances(tab)).toEqual([5, 9])
+      })
+
+      it('stays right when a browser with the old workouts merges after an earlier merge kept a completed one', async () => {
+        const done = workout(1, 5, T0, { completed: true })
+        const old = [done, workout(2, 6, T0, { scheduledDate: new Date(TUESDAY) })]
+        const first = await merge(old, [workout(3, 8, LATER, { scheduledDate: new Date(TUESDAY) })])
+        expect(await distances(first)).toEqual([5, 8])
+        const merged = await first.db.workouts.toArray()
+        const [mergedPlan] = await first.db.plans.toArray()
+
+        for (const [local, incoming, localPlan, backupPlan] of [
+          [old, merged, plan(), mergedPlan], [merged, old, mergedPlan, plan()],
+        ] as any[]) {
+          await wipeBrowser()
+          expect(await distances(await merge(local, incoming, [], localPlan, backupPlan))).toEqual([5, 8])
+        }
+      })
+
+      it.each(['updatePlanWithAIWorkouts', 'completeOnboardingAtomic'])('%s records when it replaced the workouts', async (writer) => {
+        server()
+        const tab = await openTab()
+        await tab.bindLocalDataToAccount(ACCOUNT_A)
+        await tab.db.users.add(user(1, 'A'))
+        await tab.db.plans.add(plan())
+        if (writer === 'updatePlanWithAIWorkouts') {
+          await tab.dbUtils.updatePlanWithAIWorkouts(1, { workouts: [{ week: 1, day: 'Mon', type: 'easy', distance: 9 }] })
+        } else {
+          await tab.dbUtils.completeOnboardingAtomic({
+            goal: 'habit', experience: 'beginner', daysPerWeek: 3, preferredTimes: ['morning'],
+            consents: { data: true, gdpr: true, push: false },
+          } as any)
+        }
+        const replacedAt = (await tab.db.plans.get(1))?.workoutsReplacedAt?.getTime()
+        const created = (await tab.db.workouts.toArray()).map((row) => row.createdAt.getTime())
+        expect(created.length).toBeGreaterThan(0)
+        expect(replacedAt).toBeGreaterThan(new Date(T0).getTime())
+        expect(replacedAt).toBeLessThanOrEqual(Math.min(...created))
+      })
+
+      it('keeps a second workout added to a day that already has a completed old one', async () => {
+        const replaced = { ...plan(), workoutsReplacedAt: new Date(EARLIER) }
+        const rows = [workout(1, 5, T0, { completed: true }), workout(2, 3, LATER)]
+        expect(await distances(await merge(rows, rows, [], replaced, replaced))).toEqual([3, 5])
+      })
+
+      it('keeps the run link of an old workout that only the backup knows is completed', async () => {
+        const replaced = { ...plan(), workoutsReplacedAt: new Date(LATER) }
+        const linked = { ...run(1, 'linked'), workoutId: 1 }
+        const done = workout(1, 5, T0, { completed: true, updatedAt: new Date(LATER) })
+        const tab = await merge([workout(1, 5, T0)], [done], [linked], plan(), replaced)
+        expect((await tab.db.workouts.toArray()).map((row) => row.completed)).toEqual([true])
+        expect((await tab.db.runs.toArray())[0].workoutId).toBe(1)
       })
 
       it('a run of a removed workout does not link to the new workout with the same id', async () => {
