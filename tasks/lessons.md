@@ -120,6 +120,10 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 - Trigger: Per-account local databases (PR #211). A plan generated during an account switch was saved into the next account, and onboarding cleanup could delete the next account's rows.
 - Future Rule: Take `captureLocalDataGuard()` before the wait, and write through `writeForCurrentLocalData`. For localStorage items of an account, use `accountItemKey`, because another tab may have moved the shared key to a different account.
 
+### Lesson: "Not confirmed yet" is its own state, not an account change
+- Trigger: PR #211 keyed the whole app on the confirmed session. An offline start opened the data but showed none, and the reconnect remounted the app and stopped a run being recorded.
+- Future Rule: Keep "whose data is on the screen" apart from "may it upload". Confirming the same account must not remount anything, and an account change waits for `isRunInProgress()`. Merge the backup before the first upload, and compare `updatedAt` when merging.
+
 ### Lesson: One bad optional field must not discard the whole request
 - Trigger: `/api/run-report` coerced `run.id` to a number, but iOS sends a UUID string. Validation failed, and the route swapped the whole run for 0 km and 0 seconds.
 - Future Rule: Test shared API routes with a payload shaped like the iOS request type, and give optional identifiers a safe default instead of failing the request.

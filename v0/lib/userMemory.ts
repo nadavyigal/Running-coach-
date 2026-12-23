@@ -2,9 +2,12 @@ import Dexie from 'dexie'
 import type { Goal, Plan, Route, Run, User, Workout } from '@/lib/db'
 import { db, openLocalDatabase, RunSmartDB, suspendDatabase } from '@/lib/db'
 import { dbUtils } from '@/lib/dbUtils'
-import { claimDatabase, DATABASE_STORAGE_KEY, findDatabase, hasAccountDatabase, registerOldDatabase } from '@/lib/localDatabases'
+import {
+  claimDatabase, claimProvenDatabase, DATABASE_STORAGE_KEY, findDatabase, hasAccountDatabase, registerOldDatabase,
+} from '@/lib/localDatabases'
 import { logger } from '@/lib/logger'
 import { DATABASE } from '@/lib/constants'
+import { isRunInProgress, onRunInProgressChange } from '@/lib/runInProgress'
 import { SIGNED_OUT_OWNER, USER_MEMORY_OWNER_HEADER } from '@/lib/userMemoryOwner'
 
 const SNAPSHOT_VERSION = 1
@@ -129,6 +132,8 @@ export const buildUserMemorySnapshot = async (userId: number): Promise<UserMemor
 
 // The account whose data this browser opened last.
 const OWNER_STORAGE_KEY = 'runsmart_memory_owner'
+// Changes when a tab merged a backup into an account's data: other tabs on it start again.
+const MERGED_STORAGE_KEY = 'runsmart_memory_merged'
 // `capturedAt` of the backup an account's local data last matched.
 const syncedKey = (owner: string) => `runsmart_memory_synced:${owner}`
 
@@ -141,9 +146,16 @@ const SYNC_CHECKPOINTS = ['device_migration_complete', 'initial_sync_complete', 
 // Per tab: whose data is open here. The generation changes whenever that changes.
 let boundOwner: string | null = null
 let ownerGeneration = 0
+// True once the account's backup is part of the open data. Until then nothing uploads,
+// or an old local copy could replace a newer backup.
+let backupMerged = false
 
 /** The account (Supabase user id or SIGNED_OUT_OWNER) whose data is open in this tab, or null. */
 export const getLocalDataOwner = (): string | null => boundOwner
+
+/** True if `owner`'s data is open here and its backup is merged, so uploading it is safe. */
+export const canUploadLocalData = (owner: string): boolean =>
+  owner !== SIGNED_OUT_OWNER && boundOwner === owner && backupMerged
 
 /** A check that turns false once this tab's data changes owner. Long local writes test it before each write. */
 export const captureLocalDataGuard = (expectedOwner?: string): (() => boolean) => {
@@ -156,6 +168,7 @@ export const captureLocalDataGuard = (expectedOwner?: string): (() => boolean) =
 export const suspendLocalData = (nextOwner: string | null): void => {
   if (typeof window === 'undefined' || (nextOwner !== null && boundOwner === nextOwner)) return
   boundOwner = null
+  backupMerged = false
   ownerGeneration += 1
   suspendDatabase()
 }
@@ -177,7 +190,7 @@ const changeStorage = (changes: Array<[key: string, value: string | null]>): voi
 }
 
 /** Opens `name` as `owner`'s data in this tab. No awaits: other code sees the old account or the new one. */
-const openAs = (owner: string, name: string): void => {
+const openAs = (owner: string, name: string, merged: boolean): void => {
   const storage = window.localStorage
   const previous = storage.getItem(DATABASE_STORAGE_KEY) ?? DATABASE.NAME
   suspendLocalData(null)
@@ -203,8 +216,25 @@ const openAs = (owner: string, name: string): void => {
   if (previous !== name) window.sessionStorage.removeItem('recording_recovery')
 
   boundOwner = owner
+  backupMerged = merged
   openLocalDatabase(name)
 }
+
+/**
+ * Records a sign-out before the page reloads. Without it, a next start that cannot
+ * check the session would open the data of the account that just signed out.
+ */
+export const rememberSignedOut = (): void =>
+  changeStorage([
+    ...SYNC_CHECKPOINTS.map((key): [string, null] => [key, null]),
+    [OWNER_STORAGE_KEY, SIGNED_OUT_OWNER],
+  ])
+
+/** Clears localStorage, except what other accounts have set aside and whose data is whose. */
+export const clearAccountItems = (): void =>
+  Object.keys(window.localStorage)
+    .filter((key) => !key.includes('::') && !key.startsWith('runsmart_memory_'))
+    .forEach((key) => window.localStorage.removeItem(key))
 
 const ownerHeaders = (owner: string): Record<string, string> => ({
   'Content-Type': 'application/json',
@@ -213,9 +243,8 @@ const ownerHeaders = (owner: string): Record<string, string> => ({
 
 /** Uploads the local snapshot as `owner`'s backup. Signed out, nothing is uploaded. */
 export const syncUserMemory = async (userId: number, owner: string): Promise<void> => {
-  if (typeof window === 'undefined' || owner === SIGNED_OUT_OWNER) return
+  if (typeof window === 'undefined' || !canUploadLocalData(owner)) return
   const current = captureLocalDataGuard(owner)
-  if (!current()) return
   const snapshot = await buildUserMemorySnapshot(userId)
   // If the account changed while the snapshot was read, drop it.
   if (!snapshot || !current()) return
@@ -263,10 +292,13 @@ const REFERENCES = {
   runs: ['runId', 'contributingActivityId'],
 } as const
 
+const time = (value: unknown): number => (value ? new Date(value as string | Date).getTime() || 0 : 0)
+const changedAt = (row: Row): number => time(row.updatedAt ?? row.createdAt)
+
 /**
- * Adds a backup to the account's own database, in one transaction. A backup row
- * replaces the local row that is the same record. If another browser gave the same
- * id to a different record, the local one moves to a new id and keeps its links.
+ * Adds a backup to the account's own database, in one transaction. Of the same
+ * record, the version changed last stays. If another browser gave the same id to a
+ * different record, the local one moves to a new id and keeps its links.
  */
 const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<void> => {
   const user = reviveDates(snapshot.user)
@@ -277,22 +309,26 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
     runs: reviveDates(snapshot.runs ?? []),
     routes: reviveDates(snapshot.routes ?? []),
   }
-  const createdAt = (row: Row) => (row.createdAt ? new Date(row.createdAt).getTime() : null)
 
   const store = new RunSmartDB(name)
   try {
     await store.transaction('rw', store.tables, async () => {
+      const changed: Array<[table: string, rows: Row[]]> = []
       const newIds: Array<{ fields: readonly string[]; ids: Map<number, number> }> = []
 
       for (const table of BACKED_UP) {
         const rows = store.table<Row, number>(table)
+        const keep: Row[] = []
+        changed.push([table, keep])
         const ids = new Map<number, number>()
         const lastId = ((await rows.toCollection().primaryKeys()) as number[])
           .concat(incoming[table].map((row) => row.id ?? 0))
           .reduce((max, id) => Math.max(max, id), 0)
         for (const row of incoming[table]) {
           const local = row.id === undefined ? undefined : await rows.get(row.id)
-          if (!local || createdAt(local) === createdAt(row)) continue
+          const sameRecord = !local || time(local.createdAt) === time(row.createdAt)
+          if (!local || !sameRecord || changedAt(row) >= changedAt(local)) keep.push(row)
+          if (sameRecord) continue
           const id = lastId + ids.size + 1
           await rows.delete(row.id)
           await rows.add({ ...local, id })
@@ -301,6 +337,11 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
         if (ids.size) newIds.push({ fields: REFERENCES[table], ids })
       }
 
+      // An account that finished onboarding always wins over a blank new user.
+      const localUser = await store.users.toCollection().first()
+      const keepLocalUser = localUser && (localUser.onboardingComplete !== user.onboardingComplete
+        ? localUser.onboardingComplete
+        : changedAt(localUser) > changedAt(user))
       const renumberUser = (await store.users.toCollection().primaryKeys()).some((id) => id !== user.id)
       if (newIds.length || renumberUser) {
         for (const table of store.tables) {
@@ -315,19 +356,35 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
       }
 
       if (renumberUser) await store.users.clear()
-      await store.users.put(user)
-      if (incoming.plans.length) {
-        await store.plans.toCollection().modify((plan) => { plan.isActive = false })
+      await store.users.put(keepLocalUser ? { ...localUser, id: user.id! } : user)
+      for (const [table, rows] of changed) await store.table(table).bulkPut(rows)
+
+      // One active plan: the one changed last.
+      const active = (await store.plans.toArray()).filter((plan) => plan.isActive)
+      const latest = active.reduce((max, plan) => Math.max(max, changedAt(plan)), 0)
+      const [backupPlan] = incoming.plans
+      const current = active.find((plan) => plan.id === backupPlan?.id && changedAt(plan) === latest)
+        ?? active.find((plan) => changedAt(plan) === latest)
+      if (backupPlan) {
+        await store.plans.bulkPut(active.filter((plan) => plan !== current).map((plan) => ({ ...plan, isActive: false })))
       }
-      for (const table of BACKED_UP) await store.table(table).bulkPut(incoming[table])
     })
   } finally {
     store.close()
   }
 }
 
-const bindOnce = async (sessionOwner: string, isCurrent: () => boolean): Promise<boolean> => {
-  if (boundOwner === sessionOwner && (await db.users.count()) > 0) return isCurrent()
+// How long an account with data on this browser waits for its backup before it opens.
+const BACKUP_WAIT_MS = 3000
+
+/**
+ * `early` is the backup when it was already read because the account's data is open.
+ * Returns true once the account's data is open; canUploadLocalData() says whether its
+ * backup is merged too. If not, bind again later.
+ */
+const bindOnce = async (sessionOwner: string, isCurrent: () => boolean, early?: Backup): Promise<boolean> => {
+  const isOpen = boundOwner === sessionOwner
+  if (isOpen && (sessionOwner === SIGNED_OUT_OWNER || backupMerged)) return isCurrent()
 
   await registerOldDatabase(sessionOwner === SIGNED_OUT_OWNER ? null : sessionOwner)
   const own = await findDatabase(sessionOwner)
@@ -336,34 +393,59 @@ const bindOnce = async (sessionOwner: string, isCurrent: () => boolean): Promise
   if (sessionOwner === SIGNED_OUT_OWNER) {
     const name = own?.name ?? (await claimDatabase(SIGNED_OUT_OWNER))
     if (!isCurrent()) return false
-    openAs(SIGNED_OUT_OWNER, name)
+    openAs(SIGNED_OUT_OWNER, name, false)
     return true
   }
 
-  // Still the account this browser used last, with its data here: no request, so it opens offline.
-  if (own?.hasUser && window.localStorage.getItem(OWNER_STORAGE_KEY) === sessionOwner) {
-    openAs(sessionOwner, own.name)
-    return true
+  const request = early ? Promise.resolve(early) : fetchBackup(sessionOwner)
+  let backup = await Promise.race([
+    request,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), BACKUP_WAIT_MS)),
+  ])
+  if (!isCurrent()) return false
+  if (!backup) {
+    if (isOpen) return true
+    // Offline, or the server is slow: open data this browser alone proves to be the account's.
+    const name = own ? own.hasUser && own.name : await claimProvenDatabase(sessionOwner)
+    if (!isCurrent()) return false
+    if (name) {
+      openAs(sessionOwner, name, false)
+      return true
+    }
+    backup = await request
+    if (!backup || !isCurrent()) return false
   }
 
-  const backup = await fetchBackup(sessionOwner)
-  if (!backup || !isCurrent()) return false
   const name = own?.name ?? (await claimDatabase(sessionOwner, {
     profileId: backup.profileId,
     hasBackup: backup.snapshot !== null,
   }))
+  if (!isCurrent()) return false
 
-  if (backup.snapshot) {
-    // Unchanged since this browser last matched it: local data is the same or newer.
-    const upToDate = own?.hasUser &&
-      window.localStorage.getItem(syncedKey(sessionOwner)) === backup.snapshot.capturedAt
-    if (!upToDate) {
+  // Unchanged since this browser last matched it: local data is the same or newer.
+  const upToDate = !backup.snapshot || Boolean(own?.hasUser &&
+    window.localStorage.getItem(syncedKey(sessionOwner)) === backup.snapshot.capturedAt)
+  if (isOpen && upToDate) {
+    backupMerged = true
+    return true
+  }
+  if (backup.snapshot && !upToDate) {
+    // A merge can give rows new ids, so not under a run that is being recorded.
+    if (isOpen && isRunInProgress()) return true
+    try {
       await mergeBackup(name, backup.snapshot)
       window.localStorage.setItem(syncedKey(sessionOwner), backup.snapshot.capturedAt)
+      window.localStorage.setItem(MERGED_STORAGE_KEY, `${sessionOwner} ${crypto.randomUUID()}`)
+    } catch (error) {
+      if (!own?.hasUser) throw error
+      logger.error('[user-memory] Could not merge the backup:', error)
+      if (!isCurrent()) return false
+      if (!isOpen) openAs(sessionOwner, name, false)
+      return true
     }
   }
   if (!isCurrent()) return false
-  openAs(sessionOwner, name)
+  openAs(sessionOwner, name, true)
   return true
 }
 
@@ -391,19 +473,10 @@ export const writeForCurrentLocalData = (
 let requestedOwner: string | null = null
 let ownerRequest = 0
 
-/**
- * Opens the session account's own local data, before any read or upload. Returns
- * true once uploads for `sessionOwner` are safe; false (network or storage error, or
- * a newer bind for another account) leaves the data closed and uploads off.
- *   - Signed out: the signed-out data of this browser. No backup is read or written.
- *   - Signed in: the account's data, brought up to date with its backup. With no
- *     backup and no data here, data used while signed out becomes the account's.
- */
-export const bindLocalDataToAccount = (sessionOwner: string): Promise<boolean> => {
-  if (typeof window === 'undefined') return Promise.resolve(false)
-
-  if (requestedOwner !== sessionOwner) {
-    requestedOwner = sessionOwner
+/** Runs `open` for `owner` in the queue. A newer request for another owner makes this one stale. */
+const requestOwner = (owner: string, open: (isCurrent: () => boolean) => Promise<boolean>): Promise<boolean> => {
+  if (requestedOwner !== owner) {
+    requestedOwner = owner
     ownerRequest += 1
   }
   const request = ownerRequest
@@ -411,7 +484,7 @@ export const bindLocalDataToAccount = (sessionOwner: string): Promise<boolean> =
   return enqueueLocalWrite(async () => {
     if (!isCurrent()) return false
     try {
-      return await bindOnce(sessionOwner, isCurrent)
+      return await open(isCurrent)
     } catch (error) {
       logger.error('[user-memory] Could not open the local data:', error)
       return false
@@ -420,27 +493,74 @@ export const bindLocalDataToAccount = (sessionOwner: string): Promise<boolean> =
 }
 
 /**
+ * Opens the session account's own local data, before any read or upload. Returns true
+ * once it is open; false (network or storage error, or a newer bind for another
+ * account) leaves the data closed.
+ *   - Signed out: the signed-out data of this browser. No backup is read or written.
+ *   - Signed in: the account's data, brought up to date with its backup. With no
+ *     backup and no data here, data used while signed out becomes the account's.
+ *     If the backup cannot be read, data that is surely the account's opens anyway and
+ *     canUploadLocalData() stays false until a later bind has merged the backup.
+ */
+export const bindLocalDataToAccount = async (sessionOwner: string): Promise<boolean> => {
+  if (typeof window === 'undefined') return false
+
+  // The data is open and in use: read the backup first, so a slow answer does not hold
+  // up the queue that a finished run is saved through.
+  let early: Backup | undefined
+  if (boundOwner === sessionOwner && sessionOwner !== SIGNED_OUT_OWNER && !backupMerged) {
+    const current = captureLocalDataGuard()
+    const backup = await fetchBackup(sessionOwner)
+    if (!backup || !current()) return current()
+    early = backup
+  }
+  return requestOwner(sessionOwner, (isCurrent) => bindOnce(sessionOwner, isCurrent, early))
+}
+
+/**
  * For when the session cannot be checked (offline): opens the data this browser used
- * last, so a run can still be recorded. Nobody signed out since, and nothing uploads.
+ * last, so the runner can see it and record a run. Nothing uploads until
+ * bindLocalDataToAccount() runs for a known session.
  */
 export const resumeLastLocalData = async (): Promise<boolean> => {
   if (typeof window === 'undefined') return false
+  const request = ownerRequest
   await registerOldDatabase()
   const lastOwner = window.localStorage.getItem(OWNER_STORAGE_KEY)
   // First start after the update: old data here may be an account's. Opening the empty
   // signed-out data instead would look like a loss, so wait until the session is known.
   if (!lastOwner && (await hasAccountDatabase())) return false
   const owner = lastOwner ?? SIGNED_OUT_OWNER
-  if (owner === SIGNED_OUT_OWNER) return bindLocalDataToAccount(owner)
   const own = await findDatabase(owner)
-  return own?.hasUser ? bindLocalDataToAccount(owner) : false
+  if (request !== ownerRequest) return false // The session became known meanwhile.
+  if (owner === SIGNED_OUT_OWNER) return bindLocalDataToAccount(owner)
+  if (!own?.hasUser) return false
+  return requestOwner(owner, async () => {
+    if (boundOwner !== owner) openAs(owner, own.name, false)
+    return true
+  })
 }
 
-/** Calls back when another tab opened a different account than the one open here. */
+/**
+ * Calls back when another tab opened a different account than the one open here, or
+ * merged a backup into it. During a run it waits until the run is saved.
+ */
 export const onAccountChangedInAnotherTab = (changed: () => void): (() => void) => {
+  let merged = false
+  const check = () => {
+    const last = window.localStorage.getItem(OWNER_STORAGE_KEY)
+    if (!boundOwner || isRunInProgress() || !(merged || (last && last !== boundOwner))) return
+    merged = false
+    changed()
+  }
   const listener = (event: StorageEvent) => {
-    if (event.key === OWNER_STORAGE_KEY && event.newValue && boundOwner && event.newValue !== boundOwner) changed()
+    if (event.key === MERGED_STORAGE_KEY && boundOwner && event.newValue?.startsWith(`${boundOwner} `)) merged = true
+    if (event.key === OWNER_STORAGE_KEY || merged) check()
   }
   window.addEventListener('storage', listener)
-  return () => window.removeEventListener('storage', listener)
+  const stopRunListener = onRunInProgressChange(check)
+  return () => {
+    window.removeEventListener('storage', listener)
+    stopRunListener()
+  }
 }

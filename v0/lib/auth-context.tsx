@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { User } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
 import { identifyUser, resetIdentity } from '@/lib/analytics-identity'
+import { rememberSignedOut } from '@/lib/userMemory'
 
 type AuthContextType = {
   user: User | null
@@ -14,6 +15,9 @@ type AuthContextType = {
   signOut: () => Promise<void>
   refreshSession: () => Promise<void>
 }
+
+// How soon a session that could not be checked is checked again. Also when the browser comes back online.
+const SESSION_RETRY_MS = 30_000
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
@@ -46,6 +50,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let generation = 0
     // A failed session lookup is not an authoritative sign-out.
     // Ignore a slow initial lookup after a newer auth event.
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const checkAgain = () => { void initializeAuth() }
+    const markSession = (unavailable: boolean) => {
+      setSessionUnavailable(unavailable)
+      clearTimeout(retryTimer)
+      window.removeEventListener('online', checkAgain)
+      if (!unavailable) return
+      retryTimer = setTimeout(checkAgain, SESSION_RETRY_MS)
+      window.addEventListener('online', checkAgain)
+    }
 
     const initializeAuth = async () => {
       const attempt = ++generation
@@ -54,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (attempt !== generation) return
         if (error) {
-          setSessionUnavailable(true)
+          markSession(true)
           logger.error('[Auth] Error getting session:', error)
           setUser(null)
           setProfileId(null)
@@ -63,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         if (session?.user) {
-          setSessionUnavailable(false)
+          markSession(false)
           setUser(session.user)
         } else {
           // Fallback: check server session cookie (httpOnly) via API
@@ -74,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               const data = await response.json()
               if (attempt !== generation) return
               if (data?.user !== null && !data?.user?.id) throw new Error('Invalid auth response')
-              setSessionUnavailable(false)
+              markSession(false)
               if (data?.user) {
                 setUser(data.user as User)
                 setProfileId(data.profileId ?? null)
@@ -83,13 +97,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setProfileId(null)
               }
             } else {
-              setSessionUnavailable(true)
+              markSession(true)
               setUser(null)
               setProfileId(null)
             }
           } catch (fallbackError) {
             if (attempt !== generation) return
-            setSessionUnavailable(true)
+            markSession(true)
             logger.warn('[Auth] Fallback session check failed:', fallbackError)
             setUser(null)
             setProfileId(null)
@@ -117,7 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false)
       } catch (error) {
         if (attempt !== generation) return
-        setSessionUnavailable(true)
+        markSession(true)
         logger.error('[Auth] Error initializing auth:', error)
         setLoading(false)
       }
@@ -132,9 +146,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (!session?.user && event !== 'SIGNED_OUT') return
         const attempt = ++generation
-        setSessionUnavailable(false)
+        markSession(false)
         setLoading(false)
-        setProfileId(null)
+        // A token refresh is not a new account.
+        if (session?.user?.id !== identifiedUserIdRef.current) setProfileId(null)
         setUser(session?.user ?? null)
 
         if (session?.user) {
@@ -148,7 +163,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (attempt !== generation) return
           if (profileError) {
             logger.error('[Auth] Error fetching profile after auth change:', profileError)
-            setProfileId(null)
           } else {
             setProfileId(profile?.id ?? null)
           }
@@ -160,6 +174,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       generation++
+      clearTimeout(retryTimer)
+      window.removeEventListener('online', checkAgain)
       subscription.unsubscribe()
     }
   }, [])
@@ -185,6 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem('runsmart_auth_user_id')
         localStorage.removeItem('runsmart_auth_email')
         localStorage.removeItem('runsmart_auth_at')
+        rememberSignedOut()
       } catch {
         // ignore
       }

@@ -27,6 +27,12 @@ vi.mock('@/lib/analytics', () => ({
   trackSyncEvent: vi.fn(),
 }))
 
+// The signed-in account's own data is open; account-guard.test.ts covers the other cases.
+vi.mock('@/lib/userMemory', () => ({
+  canUploadLocalData: () => true,
+  captureLocalDataGuard: () => () => true,
+}))
+
 describe('SyncService', () => {
   let syncService: SyncService
 

@@ -4,7 +4,8 @@ import { db } from '@/lib/db'
 import { createClient } from '@/lib/supabase/client'
 import { logger } from '@/lib/logger'
 import { trackSyncEvent } from '@/lib/analytics'
-import { syncPlansAndWorkouts } from '@/lib/sync/plan-workout-sync'
+import { requireSameAccount, syncPlansAndWorkouts } from '@/lib/sync/plan-workout-sync'
+import { canUploadLocalData, captureLocalDataGuard } from '@/lib/userMemory'
 import type { Run, Goal, Shoe } from '@/lib/db'
 
 const CHUNK_SIZE = 100
@@ -24,6 +25,11 @@ export async function performInitialSync(profileId: string, expectedOwner?: stri
     if (expectedOwner && session?.user?.id !== expectedOwner) {
       throw new Error('Account changed before initial sync')
     }
+    const account = session?.user?.id
+    if (!account || !canUploadLocalData(account)) {
+      throw new Error("The signed-in account's data is not open for upload")
+    }
+    const isCurrent = captureLocalDataGuard(account)
 
     // Get all local data
     const plans = await db.plans.toArray()
@@ -43,14 +49,14 @@ export async function performInitialSync(profileId: string, expectedOwner?: stri
     let totalSynced = 0
 
     if (plans.length > 0 || workouts.length > 0) {
-      const planOwnerId = session?.user?.id ?? profileId
       const planWorkoutStats = await syncPlansAndWorkouts(
         supabase,
-        planOwnerId,
+        account,
         plans,
         workouts,
         '[InitialSync]',
-        planOwnerId
+        account,
+        isCurrent
       )
       totalSynced += planWorkoutStats.plans + planWorkoutStats.workouts
       logger.info(
@@ -60,26 +66,27 @@ export async function performInitialSync(profileId: string, expectedOwner?: stri
 
     // Upload runs in batches
     if (runs.length > 0) {
-      const runCount = await syncRunsBatch(supabase, profileId, runs)
+      const runCount = await syncRunsBatch(supabase, profileId, runs, isCurrent)
       totalSynced += runCount
       logger.info(`[InitialSync] Synced ${runCount} runs`)
     }
 
     // Upload goals in batches
     if (goals.length > 0) {
-      const goalCount = await syncGoalsBatch(supabase, profileId, goals)
+      const goalCount = await syncGoalsBatch(supabase, profileId, goals, isCurrent)
       totalSynced += goalCount
       logger.info(`[InitialSync] Synced ${goalCount} goals`)
     }
 
     // Upload shoes in batches
     if (shoes.length > 0) {
-      const shoeCount = await syncShoesBatch(supabase, profileId, shoes)
+      const shoeCount = await syncShoesBatch(supabase, profileId, shoes, isCurrent)
       totalSynced += shoeCount
       logger.info(`[InitialSync] Synced ${shoeCount} shoes`)
     }
 
     // Mark initial sync complete
+    requireSameAccount(isCurrent)
     markInitialSyncComplete()
 
     logger.info(`[InitialSync] Initial sync completed successfully. Total records: ${totalSynced}`)
@@ -94,13 +101,15 @@ export async function performInitialSync(profileId: string, expectedOwner?: stri
 async function syncRunsBatch(
   supabase: ReturnType<typeof createClient>,
   profileId: string,
-  runs: Run[]
+  runs: Run[],
+  isCurrent: () => boolean
 ): Promise<number> {
   let synced = 0
 
   for (let i = 0; i < runs.length; i += CHUNK_SIZE) {
     const chunk = runs.slice(i, i + CHUNK_SIZE)
     const runsToSync = chunk.map((run) => mapRunToSupabase(run, profileId))
+    requireSameAccount(isCurrent)
 
     const { error } = await supabase
       .from('runs')
@@ -124,13 +133,15 @@ async function syncRunsBatch(
 async function syncGoalsBatch(
   supabase: ReturnType<typeof createClient>,
   profileId: string,
-  goals: Goal[]
+  goals: Goal[],
+  isCurrent: () => boolean
 ): Promise<number> {
   let synced = 0
 
   for (let i = 0; i < goals.length; i += CHUNK_SIZE) {
     const chunk = goals.slice(i, i + CHUNK_SIZE)
     const goalsToSync = chunk.map((goal) => mapGoalToSupabase(goal, profileId))
+    requireSameAccount(isCurrent)
 
     const { error } = await supabase
       .from('goals')
@@ -154,13 +165,15 @@ async function syncGoalsBatch(
 async function syncShoesBatch(
   supabase: ReturnType<typeof createClient>,
   profileId: string,
-  shoes: Shoe[]
+  shoes: Shoe[],
+  isCurrent: () => boolean
 ): Promise<number> {
   let synced = 0
 
   for (let i = 0; i < shoes.length; i += CHUNK_SIZE) {
     const chunk = shoes.slice(i, i + CHUNK_SIZE)
     const shoesToSync = chunk.map((shoe) => mapShoeToSupabase(shoe, profileId))
+    requireSameAccount(isCurrent)
 
     const { error } = await supabase
       .from('shoes')

@@ -13,6 +13,8 @@ const localUser = vi.hoisted(() => ({ current: null as { id: number; name: strin
 vi.mock('@/lib/userMemory', () => ({
   bindLocalDataToAccount,
   captureLocalDataGuard: () => () => true,
+  canUploadLocalData: () => true,
+  getLocalDataOwner: () => null,
   syncUserMemory: vi.fn(async () => false),
   suspendLocalData,
   resumeLastLocalData,

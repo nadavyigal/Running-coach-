@@ -1,10 +1,10 @@
 # 2026-12-23: #211 local data kept per account
 
-Current Phase: PR #211: review findings A to E fixed, each with a test that failed first.
-Active Story: Each account has its own IndexedDB database; nothing local is deleted on sign-out or switch (founder decision 2026-12-23).
-Next Recommended Story: Two independent reviews of the final commit (verdicts on PR #211), merge if all green, then check the live site.
+Current Phase: PR #211: second review round fixed (findings 1 to 8), each with a test that failed first; main merged in.
+Active Story: Each account has its own local database; offline starts show it, runs survive a reconnect, and nothing uploads before the backup is merged.
+Next Recommended Story: Two new independent reviews of the final commit, merge if all green, then check the live site.
 Blockers: None known. No server migration.
-Last Validation: scripts/check.sh green; 4 Chrome account scenarios repeated 4 times, 16 of 16 passed; review verdicts are on the PR.
+Last Validation: Chrome account spec, 5 scenarios repeated 4 times, 20 of 20 passed; scripts/check.sh and review verdicts are on the PR.
 Last Updated: 2026-12-23
 
 # 2026-12-23: Run report keeps the run when the id is not a number (web)

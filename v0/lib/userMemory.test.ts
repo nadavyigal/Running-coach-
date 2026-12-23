@@ -49,7 +49,7 @@ const user = (id: number, name: string) =>
 const run = (id: number, notes: string, createdAt = T0, userId = 1) =>
   ({ id, userId, type: 'easy', distance: 5, duration: 1800, notes, completedAt: createdAt, createdAt }) as any
 const backup = (name: string, extra: Record<string, unknown> = {}) => ({
-  version: 1, user: { id: 1, name, createdAt: T0, updatedAt: T0 }, plan: null,
+  version: 1, user: { id: 1, name, onboardingComplete: true, createdAt: T0, updatedAt: T0 }, plan: null,
   workouts: [], goals: [], runs: [], routes: [], capturedAt: `captured-${name}`, ...extra,
 })
 
@@ -489,7 +489,7 @@ describe('local data and backups per account', () => {
       expect(api.calls.filter((call) => call.method === 'PUT')).toEqual([])
     })
 
-    it('an already bound account reloads offline without a request', async () => {
+    it('an account used before reloads offline', async () => {
       const api = server()
       const tab = await openTab()
       await tab.bindLocalDataToAccount(ACCOUNT_A)
@@ -605,6 +605,259 @@ describe('local data and backups per account', () => {
       expect(await tab.resumeLastLocalData()).toBe(true)
       expect(await names(tab)).toEqual(['guest'])
     })
+  })
+
+  describe('a browser that was not used for a while', () => {
+    const later = (day: number) => `2026-12-${String(day).padStart(2, '0')}T08:00:00.000Z`
+
+    it('keeps the newer version of each row when the backup is the older one', async () => {
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add({ ...user(1, 'A new name'), updatedAt: new Date(later(10)) })
+      await tab.db.plans.bulkAdd([
+        { id: 1, userId: 1, title: 'old plan', isActive: false, createdAt: new Date(T0), updatedAt: new Date(later(10)) },
+        { id: 2, userId: 1, title: 'new plan', isActive: true, createdAt: new Date(later(10)), updatedAt: new Date(later(10)) },
+      ] as any)
+      await tab.db.runs.bulkAdd([
+        { ...run(1, 'edited here'), updatedAt: new Date(later(10)) },
+        { ...run(2, 'not edited here'), updatedAt: new Date(T0) },
+      ])
+      await tab.bindLocalDataToAccount('signed-out')
+      api.backups[ACCOUNT_A] = backup('A old name', {
+        plan: { id: 1, userId: 1, title: 'old plan', isActive: true, createdAt: T0, updatedAt: later(2) },
+        runs: [{ ...run(1, 'before the edit'), updatedAt: later(2) }, { ...run(2, 'edited there'), updatedAt: later(3) }],
+      })
+
+      expect(await tab.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+
+      expect(await names(tab)).toEqual(['A new name'])
+      expect(await notes(tab, 'runs')).toEqual(['edited here', 'edited there'])
+      expect((await tab.db.plans.toArray()).map((plan) => [plan.title, plan.isActive])).toEqual([
+        ['old plan', false], ['new plan', true],
+      ])
+    })
+
+    it('an older plan from the backup does not replace the active one', async () => {
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      await tab.db.plans.add({ id: 5, userId: 1, title: 'newer plan', isActive: true, createdAt: new Date(later(10)), updatedAt: new Date(later(10)) } as any)
+      await tab.bindLocalDataToAccount('signed-out')
+      api.backups[ACCOUNT_A] = backup('A', {
+        plan: { id: 3, userId: 1, title: 'older plan', isActive: true, createdAt: T0, updatedAt: later(2) },
+      })
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      expect((await tab.db.plans.toArray()).filter((plan) => plan.isActive).map((plan) => plan.title)).toEqual(['newer plan'])
+    })
+
+    it('an account set up on another browser wins over a blank local user, however new that is', async () => {
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add({ ...user(1, 'New Runner'), onboardingComplete: false, updatedAt: new Date(later(20)) })
+      await tab.bindLocalDataToAccount('signed-out')
+      api.backups[ACCOUNT_A] = backup('A')
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      expect(await names(tab)).toEqual(['A'])
+    })
+
+    it('adds the backup of the other browser before it uploads its own', async () => {
+      const api = server()
+      const stale = await openTab()
+      await stale.bindLocalDataToAccount(ACCOUNT_A)
+      await stale.db.users.add(user(1, 'A'))
+      await stale.db.runs.add(run(1, 'here'))
+      await stale.syncUserMemory(1, ACCOUNT_A)
+      stale.close()
+      api.backups[ACCOUNT_A] = backup('A', { runs: [run(1, 'here'), run(2, 'other browser', later(9))] })
+
+      const tab = await openTab()
+      expect(await tab.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      await tab.syncUserMemory(1, ACCOUNT_A)
+
+      expect((api.backups[ACCOUNT_A] as any).runs.map((row: any) => row.notes).sort()).toEqual(['here', 'other browser'])
+    })
+  })
+
+  describe('the backup cannot be read', () => {
+    const oldData = async (items: Record<string, string>) => {
+      const old = await openTab()
+      await old.db.users.add(user(1, 'A'))
+      await old.db.runs.add(run(1, 'old run'))
+      old.close()
+      for (const [key, value] of Object.entries(items)) window.localStorage.setItem(key, value)
+    }
+
+    it('first start after the update: opens old data that names this account, and uploads nothing until the backup is in', async () => {
+      await oldData({ runsmart_auth_user_id: ACCOUNT_A })
+      const api = server({ [ACCOUNT_A]: backup('A', { runs: [run(9, 'other browser')] }) })
+      api.offline = true
+      const tab = await openTab()
+
+      expect(await tab.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(await notes(tab, 'runs')).toEqual(['old run'])
+      expect(tab.canUploadLocalData(ACCOUNT_A)).toBe(false)
+      api.offline = false
+      await tab.syncUserMemory(1, ACCOUNT_A)
+      expect(api.calls).toEqual([])
+
+      expect(await tab.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(tab.canUploadLocalData(ACCOUNT_A)).toBe(true)
+      expect(await notes(tab, 'runs')).toEqual(['old run', 'other browser'])
+    })
+
+    it.each([
+      { linked_profile_id: 'profile-a', runsmart_auth_user_id: ACCOUNT_A },
+      { runsmart_auth_user_id: ACCOUNT_B },
+    ])('does not open old data that may belong to somebody else (%o)', async (items) => {
+      await oldData(items as Record<string, string>)
+      server().offline = true
+      const tab = await openTab()
+      tab.suspendLocalData(null)
+      expect(await tab.bindLocalDataToAccount(ACCOUNT_A)).toBe(false)
+      expect(tab.database.getDatabase()).toBeNull()
+    })
+
+    it('an account that returns opens its own data', async () => {
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      await tab.bindLocalDataToAccount('signed-out')
+      api.offline = true
+      expect(await tab.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(await names(tab)).toEqual(['A'])
+      expect(tab.canUploadLocalData(ACCOUNT_A)).toBe(false)
+    })
+
+    it('a server that does not answer does not keep the account waiting for its own data', async () => {
+      server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      await tab.bindLocalDataToAccount('signed-out')
+      vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)))
+      expect(await tab.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(await names(tab)).toEqual(['A'])
+      expect(tab.canUploadLocalData(ACCOUNT_A)).toBe(false)
+    })
+
+    it('a backup that cannot be merged leaves the open data as it is', async () => {
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      await tab.bindLocalDataToAccount('signed-out')
+      api.backups[ACCOUNT_A] = backup('broken', { runs: [{ ...run(1, 'bad'), id: { not: 'a key' } }] })
+      expect(await tab.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(await names(tab)).toEqual(['A'])
+      expect(tab.canUploadLocalData(ACCOUNT_A)).toBe(false)
+    })
+  })
+
+  describe('the connection returns during a run', () => {
+    it('a newer backup waits until the run is saved', async () => {
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      const offline = await openTab()
+      expect(await offline.resumeLastLocalData()).toBe(true)
+      expect(offline.canUploadLocalData(ACCOUNT_A)).toBe(false)
+      const { setRunInProgress } = await import('./runInProgress')
+      setRunInProgress(true)
+      const sameData = offline.captureLocalDataGuard(ACCOUNT_A)
+      api.backups[ACCOUNT_A] = backup('A', { user: { ...user(7, 'A') }, runs: [run(2, 'other browser', T0, 7)] })
+
+      expect(await offline.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(sameData()).toBe(true)
+      expect((await offline.db.users.toArray()).map((row) => row.id)).toEqual([1])
+      expect(offline.canUploadLocalData(ACCOUNT_A)).toBe(false)
+
+      setRunInProgress(false)
+      expect(await offline.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(sameData()).toBe(false)
+      expect((await offline.db.users.toArray()).map((row) => row.id)).toEqual([7])
+      expect(offline.canUploadLocalData(ACCOUNT_A)).toBe(true)
+    })
+
+    it('with nothing new in the backup, uploads start and the open data is not touched', async () => {
+      server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      await tab.syncUserMemory(1, ACCOUNT_A)
+      const offline = await openTab()
+      await offline.resumeLastLocalData()
+      const sameData = offline.captureLocalDataGuard(ACCOUNT_A)
+      expect(await offline.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(sameData()).toBe(true)
+      expect(offline.canUploadLocalData(ACCOUNT_A)).toBe(true)
+    })
+
+    it('another account opened in another tab is followed only after the run', async () => {
+      server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      const { setRunInProgress } = await import('./runInProgress')
+      const changed = vi.fn()
+      const stop = tab.onAccountChangedInAnotherTab(changed)
+      setRunInProgress(true)
+      window.localStorage.setItem('runsmart_memory_owner', ACCOUNT_B)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'runsmart_memory_owner', newValue: ACCOUNT_B }))
+      expect(changed).not.toHaveBeenCalled()
+      setRunInProgress(false)
+      expect(changed).toHaveBeenCalledTimes(1)
+      stop()
+    })
+  })
+
+  it('a backup merged in one tab makes the other tab of that account start again', async () => {
+    server()
+    const tab = await openTab()
+    await tab.bindLocalDataToAccount(ACCOUNT_A)
+    const changed = vi.fn()
+    const stop = tab.onAccountChangedInAnotherTab(changed)
+    const merged = (owner: string) => window.dispatchEvent(
+      new StorageEvent('storage', { key: 'runsmart_memory_merged', newValue: `${owner} id` }))
+    merged(ACCOUNT_B)
+    expect(changed).not.toHaveBeenCalled()
+    merged(ACCOUNT_A)
+    expect(changed).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it('after a sign-out, a start that cannot check the session does not open the account data', async () => {
+    server()
+    const tab = await openTab()
+    await tab.bindLocalDataToAccount(ACCOUNT_A)
+    await tab.db.users.add(user(1, 'A'))
+    window.localStorage.setItem('last_sync_timestamp', T0)
+    tab.rememberSignedOut()
+    const next = await openTab()
+    next.suspendLocalData(null)
+    expect(await next.resumeLastLocalData()).toBe(true)
+    expect(next.getLocalDataOwner()).toBe('signed-out')
+    expect(await names(next)).toEqual([])
+    expect(window.localStorage.getItem('last_sync_timestamp')).toBeNull()
+  })
+
+  it('restarting onboarding keeps what other accounts have set aside', async () => {
+    server()
+    const tab = await openTab()
+    await tab.bindLocalDataToAccount(ACCOUNT_B)
+    window.localStorage.setItem('running-shoes', 'B shoes')
+    await tab.bindLocalDataToAccount(ACCOUNT_A)
+    window.localStorage.setItem('running-shoes', 'A shoes')
+    window.localStorage.setItem('some-setting', 'x')
+    tab.clearAccountItems()
+    expect(window.localStorage.getItem('running-shoes')).toBeNull()
+    expect(window.localStorage.getItem('some-setting')).toBeNull()
+    expect(window.localStorage.getItem('runsmart_memory_owner')).toBe(ACCOUNT_A)
+    await tab.bindLocalDataToAccount(ACCOUNT_B)
+    expect(window.localStorage.getItem('running-shoes')).toBe('B shoes')
   })
 
   it('reset deletes every local database', async () => {

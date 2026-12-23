@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   resetIdentity: vi.fn(),
   getSession: vi.fn(),
   signOut: vi.fn(),
+  profile: vi.fn(),
   authListener: { current: null as null | ((event: string, session: unknown) => Promise<void> | void) },
 }))
 
@@ -18,7 +19,7 @@ vi.mock('@/lib/supabase/client', () => {
   const profileQuery = {
     select: () => profileQuery,
     eq: () => profileQuery,
-    single: async () => ({ data: { id: 'profile-1' }, error: null }),
+    single: () => mocks.profile(),
   }
   const client = {
     auth: {
@@ -47,6 +48,7 @@ async function emit(event: string, value: unknown) {
 describe('AuthProvider PostHog identity', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.profile.mockResolvedValue({ data: { id: 'profile-1' }, error: null })
     mocks.authListener.current = null
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ user: null }), { status: 200 })))
   })
@@ -77,6 +79,60 @@ describe('AuthProvider PostHog identity', () => {
     expect(confirm).not.toHaveBeenCalled()
     expect(auth?.user).toBeNull()
     confirm.mockRestore()
+  })
+
+  it('checks the session again when the connection returns, and every 30 seconds until it can', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.getSession.mockResolvedValue({ data: { session: null }, error: new Error('offline') })
+      let auth: ReturnType<typeof useAuth> | undefined
+      function Probe() { auth = useAuth(); return null }
+      const view = render(<AuthProvider><Probe /></AuthProvider>)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(auth?.sessionUnavailable).toBe(true)
+
+      await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(0) })
+      expect(mocks.getSession).toHaveBeenCalledTimes(2)
+      expect(auth?.sessionUnavailable).toBe(true)
+
+      mocks.getSession.mockResolvedValue({ data: { session: session('back-again') }, error: null })
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(auth?.sessionUnavailable).toBe(false)
+      expect(auth?.user?.id).toBe('back-again')
+
+      await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(60_000) })
+      expect(mocks.getSession).toHaveBeenCalledTimes(3)
+      view.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('records the sign-out before the page can reload', async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: session('account-a') }, error: null })
+    mocks.signOut.mockResolvedValue({ error: null })
+    window.localStorage.setItem('runsmart_memory_owner', 'account-a')
+    let auth: ReturnType<typeof useAuth> | undefined
+    function Probe() { auth = useAuth(); return null }
+    render(<AuthProvider><Probe /></AuthProvider>)
+    await waitFor(() => expect(auth?.user?.id).toBe('account-a'))
+    await act(async () => { await auth?.signOut() })
+    expect(window.localStorage.getItem('runsmart_memory_owner')).toBe('signed-out')
+  })
+
+  it('keeps the profile id while the same account refreshes its token', async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: session('account-a') }, error: null })
+    let auth: ReturnType<typeof useAuth> | undefined
+    function Probe() { auth = useAuth(); return null }
+    render(<AuthProvider><Probe /></AuthProvider>)
+    await waitFor(() => expect(auth?.profileId).toBe('profile-1'))
+
+    // The profile lookup of the refresh does not answer yet.
+    mocks.profile.mockReturnValue(new Promise(() => undefined))
+    await act(async () => { void mocks.authListener.current?.('TOKEN_REFRESHED', session('account-a')) })
+    expect(auth?.profileId).toBe('profile-1')
+    await act(async () => { void mocks.authListener.current?.('SIGNED_IN', session('account-b')) })
+    expect(auth?.profileId).toBeNull()
   })
 
   it('identifies the user on SIGNED_IN', async () => {

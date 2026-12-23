@@ -46,6 +46,7 @@ import { RunSmartBrandMark } from "@/components/run-smart-brand-mark"
 import { useWakeLock } from "@/hooks/use-wake-lock"
 import { RecordingCheckpointService, type RecordingCheckpoint } from "@/lib/recording-checkpoint"
 import { captureLocalDataGuard } from "@/lib/userMemory"
+import { setRunInProgress } from "@/lib/runInProgress"
 import { App as CapacitorApp, type AppState } from "@capacitor/app"
 import { isIOSNativeApp } from "@/lib/capacitor-platform"
 
@@ -768,6 +769,13 @@ export function RecordScreen() {
         return "other"
     }
   }
+
+  // The run belongs to the account whose data is open now. That data stays open until
+  // the run is saved, also when the session changes or a backup arrives meanwhile.
+  useEffect(() => {
+    setRunInProgress(isRunning || isSavingRun)
+  }, [isRunning, isSavingRun])
+  useEffect(() => () => setRunInProgress(false), [])
 
   // Load today's workout and user data on mount
   useEffect(() => {

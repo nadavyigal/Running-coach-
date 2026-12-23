@@ -4,6 +4,11 @@ import type { Plan, Workout } from '@/lib/db'
 
 const CHUNK_SIZE = 100
 
+/** Call right before each upload and before recording a sync: rows read from one account must not go up as another's. */
+export const requireSameAccount = (isCurrent: () => boolean): void => {
+  if (!isCurrent()) throw new Error('The account changed during the sync')
+}
+
 type SyncError = {
   message: string
 }
@@ -125,7 +130,8 @@ async function upsertPlans(
   profileId: string,
   plans: Plan[],
   logPrefix: string,
-  authUserId?: string
+  authUserId: string | undefined,
+  isCurrent: () => boolean
 ): Promise<Map<number, string>> {
   const remotePlanIdsByLocalId = new Map<number, string>()
   const validPlans = plans
@@ -135,6 +141,7 @@ async function upsertPlans(
   for (let i = 0; i < validPlans.length; i += CHUNK_SIZE) {
     const chunk = validPlans.slice(i, i + CHUNK_SIZE)
     const payload = chunk.map((plan) => mapPlanToSupabase(plan, profileId, authUserId))
+    requireSameAccount(isCurrent)
 
     const { data, error } = await supabase
       .from('plans')
@@ -190,7 +197,8 @@ async function upsertWorkouts(
   workouts: Workout[],
   remotePlanIdsByLocalId: Map<number, string>,
   logPrefix: string,
-  authUserId?: string
+  authUserId: string | undefined,
+  isCurrent: () => boolean
 ): Promise<number> {
   const validWorkouts = workouts.filter((workout): workout is Workout & { id: number } => {
     return typeof workout.id === 'number' && typeof workout.planId === 'number'
@@ -205,6 +213,7 @@ async function upsertWorkouts(
     })
 
     if (payload.length === 0) continue
+    requireSameAccount(isCurrent)
 
     const { error } = await supabase
       .from('workouts')
@@ -229,9 +238,10 @@ export async function syncPlansAndWorkouts(
   plans: Plan[],
   workouts: Workout[],
   logPrefix = '[PlanWorkoutSync]',
-  authUserId?: string
+  authUserId?: string,
+  isCurrent: () => boolean = () => true
 ): Promise<PlanWorkoutSyncStats> {
-  const remotePlanIdsByLocalId = await upsertPlans(supabase, profileId, plans, logPrefix, authUserId)
+  const remotePlanIdsByLocalId = await upsertPlans(supabase, profileId, plans, logPrefix, authUserId, isCurrent)
   const localPlanIdsForWorkouts = [
     ...new Set(
       workouts
@@ -244,6 +254,6 @@ export async function syncPlansAndWorkouts(
 
   return {
     plans: plans.filter((plan) => typeof plan.id === 'number').length,
-    workouts: await upsertWorkouts(supabase, workouts, remotePlanIdsByLocalId, logPrefix, authUserId),
+    workouts: await upsertWorkouts(supabase, workouts, remotePlanIdsByLocalId, logPrefix, authUserId, isCurrent),
   }
 }

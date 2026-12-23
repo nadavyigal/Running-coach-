@@ -5,7 +5,8 @@ import { createClient } from '@/lib/supabase/client'
 import { logger } from '@/lib/logger'
 import { trackSyncEvent } from '@/lib/analytics'
 import { compressGPSPath } from '@/lib/compression'
-import { syncPlansAndWorkouts } from '@/lib/sync/plan-workout-sync'
+import { requireSameAccount, syncPlansAndWorkouts } from '@/lib/sync/plan-workout-sync'
+import { canUploadLocalData, captureLocalDataGuard } from '@/lib/userMemory'
 import type { Run, Goal, Shoe, Plan, Workout } from '@/lib/db'
 
 type SyncStatus = 'idle' | 'syncing' | 'error'
@@ -87,6 +88,14 @@ export class SyncService {
         return
       }
 
+      // The open data may still be another account's (sign-in, sign-out, a run in progress).
+      if (!canUploadLocalData(session.user.id)) {
+        logger.info("[SyncService] The account's data is not open for upload, skipping sync")
+        this.status = 'idle'
+        return
+      }
+      const isCurrent = captureLocalDataGuard(session.user.id)
+
       // Get profile_id
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
@@ -105,6 +114,7 @@ export class SyncService {
       const profileId = profile.id
 
       // Get last sync timestamp from localStorage
+      requireSameAccount(isCurrent)
       const lastSyncTimestamp = this.getLastSyncTimestamp()
       logger.info('[SyncService] Last sync timestamp:', lastSyncTimestamp?.toISOString() || 'never')
 
@@ -122,21 +132,23 @@ export class SyncService {
         supabase,
         session.user.id,
         planWorkoutBackfillRequired ? null : lastSyncTimestamp,
-        session.user.id
+        session.user.id,
+        isCurrent
       )
       stats.plans = planWorkoutStats.plans
       stats.workouts = planWorkoutStats.workouts
 
       // Sync runs
-      stats.runs = await this.syncRuns(supabase, profileId, lastSyncTimestamp)
+      stats.runs = await this.syncRuns(supabase, profileId, lastSyncTimestamp, isCurrent)
 
       // Sync goals
-      stats.goals = await this.syncGoals(supabase, profileId, lastSyncTimestamp)
+      stats.goals = await this.syncGoals(supabase, profileId, lastSyncTimestamp, isCurrent)
 
       // Sync shoes
-      stats.shoes = await this.syncShoes(supabase, profileId, lastSyncTimestamp)
+      stats.shoes = await this.syncShoes(supabase, profileId, lastSyncTimestamp, isCurrent)
 
       // Update last sync time
+      requireSameAccount(isCurrent)
       this.lastSyncTime = new Date()
       this.setLastSyncTimestamp(this.lastSyncTime)
       this.markPlanWorkoutBackfillComplete()
@@ -158,7 +170,8 @@ export class SyncService {
   private async syncRuns(
     supabase: ReturnType<typeof createClient>,
     profileId: string,
-    since: Date | null
+    since: Date | null,
+    isCurrent: () => boolean = () => true
   ): Promise<number> {
     try {
       const query = since
@@ -178,6 +191,7 @@ export class SyncService {
       for (let i = 0; i < localRuns.length; i += chunkSize) {
         const chunk = localRuns.slice(i, i + chunkSize)
         const runsToSync = chunk.map((run) => this.mapRunToSupabase(run, profileId))
+        requireSameAccount(isCurrent)
 
         const { error } = await supabase
           .from('runs')
@@ -206,7 +220,8 @@ export class SyncService {
     supabase: ReturnType<typeof createClient>,
     profileId: string,
     since: Date | null,
-    authUserId: string
+    authUserId: string,
+    isCurrent: () => boolean
   ): Promise<{ plans: number; workouts: number }> {
     const changedWorkouts = since
       ? await db.workouts.filter((workout) => !!(workout.updatedAt && workout.updatedAt > since)).toArray()
@@ -238,14 +253,16 @@ export class SyncService {
       [...plansById.values()],
       workouts,
       '[SyncService]',
-      authUserId
+      authUserId,
+      isCurrent
     )
   }
 
   private async syncGoals(
     supabase: ReturnType<typeof createClient>,
     profileId: string,
-    since: Date | null
+    since: Date | null,
+    isCurrent: () => boolean = () => true
   ): Promise<number> {
     try {
       const query = since
@@ -264,6 +281,7 @@ export class SyncService {
       for (let i = 0; i < localGoals.length; i += chunkSize) {
         const chunk = localGoals.slice(i, i + chunkSize)
         const goalsToSync = chunk.map((goal) => this.mapGoalToSupabase(goal, profileId))
+        requireSameAccount(isCurrent)
 
         const { error } = await supabase
           .from('goals')
@@ -291,7 +309,8 @@ export class SyncService {
   private async syncShoes(
     supabase: ReturnType<typeof createClient>,
     profileId: string,
-    since: Date | null
+    since: Date | null,
+    isCurrent: () => boolean = () => true
   ): Promise<number> {
     try {
       const query = since
@@ -310,6 +329,7 @@ export class SyncService {
       for (let i = 0; i < localShoes.length; i += chunkSize) {
         const chunk = localShoes.slice(i, i + chunkSize)
         const shoesToSync = chunk.map((shoe) => this.mapShoeToSupabase(shoe, profileId))
+        requireSameAccount(isCurrent)
 
         const { error } = await supabase
           .from('shoes')
@@ -425,16 +445,13 @@ export class SyncService {
 
     try {
       const timestamp = localStorage.getItem('last_sync_timestamp')
-      const parsed = timestamp ? new Date(timestamp) : null
-      if (parsed) {
-        this.lastSyncTime = parsed
-        return parsed
-      }
-      return this.lastSyncTime
+      // Not the time in memory: that may be another account's.
+      this.lastSyncTime = timestamp ? new Date(timestamp) : null
     } catch (error) {
       logger.warn('[SyncService] Failed to read last sync timestamp:', error)
-      return this.lastSyncTime
+      this.lastSyncTime = null
     }
+    return this.lastSyncTime
   }
 
   private setLastSyncTimestamp(date: Date): void {

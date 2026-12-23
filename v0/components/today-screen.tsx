@@ -22,6 +22,7 @@ import { RescheduleModal } from "@/components/reschedule-modal"
 import { DateWorkoutModal } from "@/components/date-workout-modal"
 import ModalErrorBoundary from "@/components/modal-error-boundary"
 import { type Workout, type Route, type Goal, type RecoveryScore, type WearableDevice, resetDatabaseInstance, db } from "@/lib/db"
+import { clearAccountItems } from "@/lib/userMemory"
 import { dbUtils, getUserPaceZones } from "@/lib/dbUtils"
 import { useData, useGoalProgress } from "@/contexts/DataContext"
 import { generateStructuredWorkout, type StructuredWorkout } from "@/lib/workout-steps"
@@ -929,7 +930,7 @@ export function TodayScreen() {
     try {
       dbUtils.clearPlanCreationLocks()
       resetDatabaseInstance()
-      localStorage.clear()
+      clearAccountItems()
       window.location.href = "/"
     } catch (error) {
       console.error("Reset failed:", error)

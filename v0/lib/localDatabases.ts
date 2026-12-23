@@ -150,6 +150,17 @@ export const claimDatabase = (
     })
   )
 
+/** Old data proven to be `owner`'s by what this browser recorded, without asking the server; otherwise null. */
+export const claimProvenDatabase = (owner: string): Promise<string | null> =>
+  withRegistry((registry) =>
+    registry.transaction('rw', registry.databases, async () => {
+      const old = await registry.databases.where('owner').equals(UNVERIFIED_OWNER).first()
+      if (!old || !provenOwner(old, owner, null)) return null
+      await registry.databases.put({ name: old.name, owner })
+      return old.name
+    })
+  )
+
 /** For "reset all app data": removes the local data of every account on this browser. */
 export const deleteAllLocalDatabases = async (): Promise<void> => {
   const names = await withRegistry(({ databases }) => databases.toCollection().primaryKeys()).catch(() => [])

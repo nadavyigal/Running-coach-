@@ -216,3 +216,53 @@ test('first start after the update while offline does not show an empty app, and
   await expect.poll(async () => (await rowsOf(page, A, 'users')).map((row) => row.name)).toEqual(['A'])
   expect((await rowsOf(page, A, 'subjectiveWellness')).map((row) => row.notes)).toEqual(['A slept badly'])
 })
+
+test('offline start shows the account data, and neither the connection nor another account stops a run', async ({ context }) => {
+  await prepare(context)
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 32.08, longitude: 34.78, accuracy: 5 })
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString()
+  const server: Server = { session: A, offline: false, puts: [], backups: { [A]: {
+    ...backup('A', 1),
+    plan: { id: 1, userId: 1, title: 'Plan of A', isActive: true, planType: 'basic', totalWeeks: 4, startDate: day(-2), endDate: day(26), createdAt: T0, updatedAt: T0 },
+    workouts: [{ id: 1, planId: 1, week: 1, day: 'Mon', type: 'easy', distance: 5, completed: false, scheduledDate: day(0), createdAt: T0, updatedAt: T0 }],
+  } } }
+  await serve(context, server)
+  const page = await context.newPage()
+  await page.goto('/today')
+  await expect.poll(async () => (await rowsOf(page, A, 'plans')).length).toBe(1)
+  await expect.poll(() => server.puts.length).toBeGreaterThan(0)
+
+  server.offline = server.authOffline = true
+  await page.goto('/today?screen=plan')
+  await expect(page.getByText('Plan of A').first()).toBeVisible()
+  await expect(page.getByText(/no training plan found/i)).toHaveCount(0)
+
+  await page.goto('/today?screen=record')
+  await page.getByRole('button', { name: 'Later' }).click({ timeout: 3000 }).catch(() => undefined)
+  await page.getByRole('button', { name: 'Start Run' }).click()
+  const pause = page.getByRole('button', { name: /pause/i })
+  await expect(pause).toBeVisible()
+  await page.evaluate(() => { (window as any).samePage = true })
+  server.puts.length = 0
+
+  // The connection returns: the same run goes on, and the backup works again.
+  server.offline = server.authOffline = false
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => server.puts.length).toBeGreaterThan(0)
+  await expect(pause).toBeVisible()
+
+  // Another tab signs in as B: this tab finishes A's run first.
+  server.session = B
+  const other = await context.newPage()
+  await other.goto('/today')
+  await expect.poll(() => other.evaluate(() => localStorage.getItem('runsmart_memory_owner'))).toBe(B)
+  await page.waitForTimeout(1500)
+  await expect(pause).toBeVisible()
+  expect(await page.evaluate(() => (window as any).samePage)).toBe(true)
+
+  await page.getByRole('button', { name: /stop/i }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).samePage ?? 'new page').catch(() => null)).toBe('new page')
+  expect(await rowsOf(other, B, 'activeRecordingSessions')).toEqual([])
+  for (const { owner, name } of server.puts) expect(name).toBe(owner === A ? 'A' : 'New Runner')
+})

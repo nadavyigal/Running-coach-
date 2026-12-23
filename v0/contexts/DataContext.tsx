@@ -1,18 +1,21 @@
 "use client"
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react"
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from "react"
 import type { User, Plan, Goal, Run, Workout } from "@/lib/db"
 import { dbUtils } from "@/lib/dbUtils"
 import { syncUserRunData } from "@/lib/run-recording"
 import {
   bindLocalDataToAccount,
+  canUploadLocalData,
   captureLocalDataGuard,
+  getLocalDataOwner,
   onAccountChangedInAnotherTab,
   resumeLastLocalData,
   suspendLocalData,
   syncUserMemory,
 } from "@/lib/userMemory"
 import { registerOldDatabase } from "@/lib/localDatabases"
+import { isRunInProgress, onRunInProgressChange } from "@/lib/runInProgress"
 import { SIGNED_OUT_OWNER } from "@/lib/userMemoryOwner"
 import { useAuth } from "@/lib/auth-context"
 import { useGarminRealtime } from "@/lib/hooks/useGarminRealtime"
@@ -70,16 +73,19 @@ export type DataContextValue = {
 const DataContext = createContext<DataContextValue | null>(null)
 
 const BIND_RETRY_MS = 30_000
+// How long the session check may take before the data used last is shown.
+const SESSION_WAIT_MS = 4_000
 
 // Another tab changed the account: start again under the new one. At most once per
-// 10 seconds, so two tabs that disagree about the session cannot reload each other forever.
+// 10 seconds, so two tabs that disagree about the session do not reload each other all the time.
 const RELOADED_AT_KEY = 'runsmart_account_reload_at'
 function reloadForNewAccount() {
   suspendLocalData(null)
   const last = Number(window.sessionStorage.getItem(RELOADED_AT_KEY) ?? 0)
-  if (Date.now() - last < 10_000) return
-  window.sessionStorage.setItem(RELOADED_AT_KEY, String(Date.now()))
-  window.location.reload()
+  setTimeout(() => {
+    window.sessionStorage.setItem(RELOADED_AT_KEY, String(Date.now()))
+    window.location.reload()
+  }, Math.max(0, last + 10_000 - Date.now()))
 }
 
 // ============================================================================
@@ -132,28 +138,74 @@ function calculateAllTimeStats(runs: Run[]): AllTimeStats {
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
   const { user, loading, sessionUnavailable } = useAuth()
-  const owner = loading || sessionUnavailable ? null : user?.id ?? SIGNED_OUT_OWNER
+  const sessionOwner = loading || sessionUnavailable ? null : user?.id ?? SIGNED_OUT_OWNER
+  const runInProgress = useSyncExternalStore(onRunInProgressChange, isRunInProgress, () => false)
+
   // Note what this browser said about old data before anyone can sign in on this page.
   useEffect(() => {
     registerOldDatabase().catch((err) => console.warn("[DataContext] Could not look up old local data:", err))
   }, [])
-  // A keyed provider drops the previous account's entire state synchronously.
-  // Old refresh promises can only update their unmounted instance.
+
+  // While the session cannot be checked, the data used last is shown. `undefined`: not
+  // tried yet, null: nothing could be opened safely.
+  const [resumedOwner, setResumedOwner] = useState<string | null | undefined>(undefined)
+  const checked = sessionOwner !== null
+  useEffect(() => {
+    if (checked) return
+    let cancelled = false
+    const resume = () =>
+      resumeLastLocalData()
+        .catch((err) => {
+          console.error("[DataContext] Failed to open local data:", err)
+          return false
+        })
+        .then((opened) => { if (!cancelled) setResumedOwner(opened ? getLocalDataOwner() : null) })
+    // A session check can retry for half a minute on a bad connection.
+    const wait = sessionUnavailable || !navigator.onLine ? 0 : SESSION_WAIT_MS
+    const timer = setTimeout(resume, wait)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [checked, sessionUnavailable])
+
+  // Whose data the screens show. A run being recorded keeps its account until it is
+  // saved. `start` changes only when the data under the screens is replaced: a keyed
+  // provider then drops the previous state at once, and old refresh promises can only
+  // update their unmounted instance. Confirming the same account changes nothing.
+  const [shown, setShown] = useState<{ owner: string | null; start: number }>({ owner: null, start: 0 })
+  const nextOwner = sessionOwner ?? shown.owner ?? resumedOwner ?? null
+  if (nextOwner !== shown.owner && !(runInProgress && shown.owner)) {
+    setShown({ owner: nextOwner, start: shown.owner ? shown.start + 1 : shown.start })
+  }
+  const restart = useCallback(() => setShown((now) => ({ ...now, start: now.start + 1 })), [])
+
   return (
-    <AccountDataProvider key={owner ?? 'unbound'} sessionOwner={owner} unavailable={!!sessionUnavailable}>
+    <AccountDataProvider
+      key={shown.start}
+      owner={shown.owner}
+      verified={shown.owner !== null && shown.owner === sessionOwner}
+      unavailable={!!sessionUnavailable && resumedOwner === null}
+      onDataReplaced={restart}
+    >
       {children}
     </AccountDataProvider>
   )
 }
 
-function AccountDataProvider({ children, sessionOwner, unavailable }: {
+function AccountDataProvider({ children, owner, verified, unavailable, onDataReplaced }: {
   children: React.ReactNode
-  sessionOwner: string | null
+  /** Whose data this shows, or null while that is not known. */
+  owner: string | null
+  /** The session check confirmed `owner`. Until then the data is open but nothing uploads. */
+  verified: boolean
+  /** The session cannot be checked, and no local data could be opened safely. */
   unavailable: boolean
+  onDataReplaced: () => void
 }) {
   // Before any child renders: close local data that is not this account's, so no
-  // startup code can read it or create a user until the bind below succeeds.
-  useState(() => suspendLocalData(sessionOwner))
+  // startup code can read it or create a user until its own data is open.
+  useState(() => suspendLocalData(owner))
 
   // Core state
   const [user, setUser] = useState<User | null>(null)
@@ -175,9 +227,13 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
   const [error, setError] = useState<string | null>(null)
   const memorySyncTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Set once the local data is bound to sessionOwner. Backups upload only then.
-  const [uploadOwner, setUploadOwner] = useState<string | null>(null)
-  // Bumped to bind again after a failed bind (offline).
+  // Set once `owner`'s local data is open. Nothing reads local data before.
+  const [openOwner, setOpenOwner] = useState<string | null>(null)
+  // Turns false when the data on the screen was closed or replaced.
+  const shownData = useRef<(() => boolean) | null>(null)
+  // Backups upload only for a confirmed account whose own backup is merged.
+  const [canUpload, setCanUpload] = useState(false)
+  // Bumped to bind again after a failed bind or an unread backup (offline).
   const [bindAttempt, setBindAttempt] = useState(0)
 
   const userId = user?.id ?? null
@@ -196,8 +252,8 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
 
   // Refresh goals
   const refreshGoals = useCallback(async () => {
-    if (!userId || !uploadOwner) return
-    const current = captureLocalDataGuard(uploadOwner)
+    if (!userId || !openOwner) return
+    const current = captureLocalDataGuard(openOwner)
     if (!current()) return
 
     try {
@@ -211,12 +267,12 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
     } catch (err) {
       console.error("[DataContext] Failed to refresh goals:", err)
     }
-  }, [userId, uploadOwner])
+  }, [userId, openOwner])
 
   // Refresh runs
   const refreshRuns = useCallback(async () => {
-    if (!userId || !uploadOwner) return
-    const current = captureLocalDataGuard(uploadOwner)
+    if (!userId || !openOwner) return
+    const current = captureLocalDataGuard(openOwner)
     if (!current()) return
 
     try {
@@ -235,12 +291,12 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
     } catch (err) {
       console.error("[DataContext] Failed to refresh runs:", err)
     }
-  }, [userId, uploadOwner])
+  }, [userId, openOwner])
 
   // Refresh plan and workouts
   const refreshPlan = useCallback(async () => {
-    if (!userId || !uploadOwner) return
-    const current = captureLocalDataGuard(uploadOwner)
+    if (!userId || !openOwner) return
+    const current = captureLocalDataGuard(openOwner)
     if (!current()) return
 
     try {
@@ -259,12 +315,12 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
     } catch (err) {
       console.error("[DataContext] Failed to refresh plan:", err)
     }
-  }, [userId, uploadOwner])
+  }, [userId, openOwner])
 
   // Full refresh
   const refresh = useCallback(async () => {
-    if (!uploadOwner || uploadOwner !== sessionOwner) return
-    const current = captureLocalDataGuard(uploadOwner)
+    if (!openOwner || openOwner !== owner) return
+    const current = captureLocalDataGuard(openOwner)
     if (!current()) return
     setIsLoading(true)
     setError(null)
@@ -328,16 +384,16 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
     } finally {
       setIsLoading(false)
     }
-  }, [userId, sessionOwner, uploadOwner])
+  }, [userId, owner, openOwner])
 
   // Sync data - recalculates goal progress from runs
   const syncData = useCallback(async () => {
-    if (!userId || !uploadOwner) {
+    if (!userId || !openOwner) {
       return { linkedRuns: 0, updatedGoals: 0, updatedWorkouts: 0 }
     }
 
     try {
-      const result = await syncUserRunData(userId, captureLocalDataGuard(uploadOwner))
+      const result = await syncUserRunData(userId, captureLocalDataGuard(openOwner))
       // Refresh all data after sync
       await refresh()
       return result
@@ -345,7 +401,7 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
       console.error("[DataContext] Failed to sync data:", err)
       return { linkedRuns: 0, updatedGoals: 0, updatedWorkouts: 0 }
     }
-  }, [userId, refresh, uploadOwner])
+  }, [userId, refresh, openOwner])
 
   const triggerGarminSyncRefresh = useCallback(async () => {
     if (!userId) return
@@ -354,74 +410,78 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
 
   useEffect(() => onAccountChangedInAnotherTab(reloadForNewAccount), [])
 
+  // Opens the account's own local data before it is read, and again for each later
+  // step: the session is confirmed, or the backup can be read after all. Data that is
+  // already on the screen stays there during such a step.
   useEffect(() => {
-    if (!unavailable) return
-    const reload = () => window.location.reload()
-    let cancelled = false
-    resumeLastLocalData()
-      .catch((err) => {
-        console.error("[DataContext] Failed to open local data:", err)
-        return false
-      })
-      .then((opened) => {
-        // Nothing could be opened safely: the page shows the error above until the connection is back.
-        if (!opened && !cancelled) window.addEventListener("online", reload, { once: true })
-      })
-    return () => {
-      cancelled = true
-      window.removeEventListener("online", reload)
-    }
-  }, [unavailable])
-
-  // Initial load, and again whenever the signed-in account changes: the account's
-  // own local data is opened before it is read.
-  useEffect(() => {
-    if (!sessionOwner) return
+    if (!owner) return
     let cancelled = false
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     const retryBind = () => {
       if (!cancelled) setBindAttempt((attempt) => attempt + 1)
     }
-
+    let stopRunListener = () => {}
+    const retryLater = () => {
+      retryTimer = setTimeout(retryBind, BIND_RETRY_MS)
+      window.addEventListener("online", retryBind, { once: true })
+      stopRunListener = onRunInProgressChange(retryBind)
+    }
     const handleBindFailure = () => {
+      shownData.current = null
+      setOpenOwner(null)
       setIsLoading(false)
       setIsInitialized(true)
       setError('Could not load account data. Retrying.')
-      retryTimer = setTimeout(retryBind, BIND_RETRY_MS)
-      window.addEventListener("online", retryBind, { once: true })
+      retryLater()
     }
     const initialize = async () => {
-      setUploadOwner(null)
-      setIsLoading(true)
-      setError(null)
+      const onScreen = shownData.current
+      setCanUpload(false)
+      if (!onScreen) {
+        setOpenOwner(null)
+        setIsLoading(true)
+        setError(null)
+      }
 
       try {
-        const bound = await bindLocalDataToAccount(sessionOwner)
+        // Without a confirmed session the data is open already (resumeLastLocalData).
+        const bound = verified ? await bindLocalDataToAccount(owner) : captureLocalDataGuard(owner)()
         if (cancelled) return
         if (!bound) {
           handleBindFailure()
           return
         }
-        const current = captureLocalDataGuard(sessionOwner)
-        if (!current()) return handleBindFailure()
-        const currentUser = await dbUtils.getCurrentUser()
-        if (cancelled) return
-        if (!current()) return handleBindFailure()
-
-        setUser(currentUser)
-        if (!currentUser) {
-          // The load effect skips a null user, so the previous account's data is dropped here.
-          setPlan(null)
-          setPrimaryGoal(null)
-          setActiveGoals([])
-          setWeeklyRuns([])
-          setRecentRuns([])
-          setAllRuns([])
-          setWeeklyWorkouts([])
-          setIsLoading(false)
-          setIsInitialized(true)
+        if (onScreen && !onScreen()) {
+          // The backup was merged: rows can have new ids, so every screen starts again.
+          onDataReplaced()
+          return
         }
-        setUploadOwner(sessionOwner)
+        if (!onScreen) {
+          const current = captureLocalDataGuard(owner)
+          if (!current()) return handleBindFailure()
+          const currentUser = await dbUtils.getCurrentUser()
+          if (cancelled) return
+          if (!current()) return handleBindFailure()
+
+          setUser(currentUser)
+          if (!currentUser) {
+            // The load effect skips a null user, so the previous account's data is dropped here.
+            setPlan(null)
+            setPrimaryGoal(null)
+            setActiveGoals([])
+            setWeeklyRuns([])
+            setRecentRuns([])
+            setAllRuns([])
+            setWeeklyWorkouts([])
+            setIsLoading(false)
+            setIsInitialized(true)
+          }
+          shownData.current = current
+          setOpenOwner(owner)
+        }
+        if (!verified) return
+        setCanUpload(canUploadLocalData(owner))
+        if (owner !== SIGNED_OUT_OWNER && !canUploadLocalData(owner)) retryLater()
       } catch (err) {
         if (cancelled) return
         console.error("[DataContext] Failed to initialize:", err)
@@ -434,14 +494,15 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
       cancelled = true
       if (retryTimer) clearTimeout(retryTimer)
       window.removeEventListener("online", retryBind)
+      stopRunListener()
     }
-  }, [sessionOwner, bindAttempt])
+  }, [owner, verified, bindAttempt, onDataReplaced])
 
   // Load data when user is set, and sync on first load to fix stale goal progress
   useEffect(() => {
-    if (!user?.id || !uploadOwner) return
+    if (!user?.id || !openOwner) return
     let cancelled = false
-    const localDataUnchanged = captureLocalDataGuard(uploadOwner)
+    const localDataUnchanged = captureLocalDataGuard(openOwner)
 
     // First, sync to recalculate goal progress from runs (fixes stale data)
     syncUserRunData(user.id, () => !cancelled && localDataUnchanged())
@@ -462,17 +523,17 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
     return () => {
       cancelled = true
     }
-  }, [user?.id, uploadOwner, refresh])
+  }, [user?.id, openOwner, refresh])
 
   useEffect(() => {
-    if (!user?.id || !uploadOwner || uploadOwner !== sessionOwner) return
+    if (!user?.id || !openOwner || !canUpload) return
 
     if (memorySyncTimeout.current) {
       clearTimeout(memorySyncTimeout.current)
     }
 
     memorySyncTimeout.current = setTimeout(() => {
-      syncUserMemory(user.id, uploadOwner).catch((syncError) => {
+      syncUserMemory(user.id, openOwner).catch((syncError) => {
         console.warn("[DataContext] User memory sync failed:", syncError)
       })
     }, 2000)
@@ -485,8 +546,8 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
     }
   }, [
     user?.id,
-    uploadOwner,
-    sessionOwner,
+    openOwner,
+    canUpload,
     user?.updatedAt ? new Date(user.updatedAt).getTime() : 0,
     plan?.id,
     plan?.updatedAt ? new Date(plan.updatedAt).getTime() : 0,
@@ -520,16 +581,16 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
   // Listen for goal updates - also sync to recalculate progress from runs
   useEffect(() => {
     const handleGoalUpdated = async () => {
-      if (userId && uploadOwner) {
+      if (userId && openOwner) {
         // Sync to fix any stale goal data and recalculate progress
-        await syncUserRunData(userId, captureLocalDataGuard(uploadOwner))
+        await syncUserRunData(userId, captureLocalDataGuard(openOwner))
       }
       refreshGoals()
     }
 
     window.addEventListener("goal-updated", handleGoalUpdated)
     return () => window.removeEventListener("goal-updated", handleGoalUpdated)
-  }, [refreshGoals, userId, uploadOwner])
+  }, [refreshGoals, userId, openOwner])
 
   const value: DataContextValue = {
     user,
