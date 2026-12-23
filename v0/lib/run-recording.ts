@@ -4,7 +4,8 @@ import { dbUtils } from "@/lib/dbUtils"
 import { ENABLE_COMPLETION_LOOP } from "@/lib/featureFlags"
 import { generateFallbackPlan, generatePlan } from "@/lib/planGenerator"
 import { endOfDayUTC, startOfDayUTC } from "@/lib/timezone-utils"
-import { captureLocalDataGuard, writeForCurrentLocalData } from "@/lib/userMemory"
+import { captureLocalDataGuard, getLocalDataOwner, writeForCurrentLocalData } from "@/lib/userMemory"
+import { USER_MEMORY_OWNER_HEADER } from "@/lib/userMemoryOwner"
 
 export type RunImportMeta = {
   requestId?: string
@@ -564,6 +565,8 @@ const executePlanAdaptation = async (
       headers: {
         "Content-Type": "application/json",
         "x-user-id": String(userId),
+        // During a run another tab may have changed the session: the server then refuses this.
+        [USER_MEMORY_OWNER_HEADER]: getLocalDataOwner() ?? "",
       },
       body: JSON.stringify({
         userId,

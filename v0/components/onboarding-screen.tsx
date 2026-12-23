@@ -33,6 +33,7 @@ import { UserPrivacySettings } from "@/components/privacy-dashboard"
 import { cn } from "@/lib/utils"
 import { getChallengeTemplateBySlug, type ChallengeTemplateSeed } from "@/lib/challengeTemplates"
 import { syncPlanWithChallenge } from "@/lib/challenge-plan-sync"
+import { captureLocalDataGuard, writeForCurrentLocalData } from "@/lib/userMemory"
 import {
   getRunningIdentity,
   projectGoalTimeline,
@@ -667,6 +668,8 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
         }
 
         console.log('📋 Creating user profile (atomic) ...')
+        // The AI plan below can arrive after a sign-in to an account that has its own plan.
+        const isCurrent = captureLocalDataGuard()
         const { userId, planId } = await dbUtils.completeOnboardingAtomic({
           goal: formData.goal as any,
           experience: formData.experience as any,
@@ -722,7 +725,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
               const timeoutId = setTimeout(() => controller.abort(), 30000); // 30s timeout
 
               if (selectedChallenge) {
-                const syncResult = await syncPlanWithChallenge(userId, planId, selectedChallenge)
+                const syncResult = await syncPlanWithChallenge(userId, planId, selectedChallenge, isCurrent)
                 clearTimeout(timeoutId)
                 aiPlanGenerated = syncResult.planUpdated
 
@@ -770,9 +773,8 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
 
                   // Update the plan with AI-generated workouts
                   if (planData.plan && planData.plan.workouts) {
-                    await dbUtils.updatePlanWithAIWorkouts(planId, planData.plan);
-                    console.log('Plan updated with AI workouts');
-                    aiPlanGenerated = true;
+                    aiPlanGenerated = await writeForCurrentLocalData(isCurrent, () =>
+                      dbUtils.updatePlanWithAIWorkouts(planId, planData.plan));
                   }
                 } else {
                   const errorData = await planResponse.json().catch(() => ({}));

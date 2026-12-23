@@ -143,6 +143,9 @@ const ACCOUNT_ITEM_PREFIXES = ['weeklyRecap_', 'morning-checkin:auto-prompt:', '
 const SYNC_CHECKPOINTS = ['device_migration_complete', 'initial_sync_complete', 'last_sync_timestamp',
   'initial_sync_timestamp', 'migration_timestamp', 'linked_profile_id', 'plan_workout_sync_complete_v2']
 
+// Without these the next cloud sync sends every row, not only the changed ones.
+const RESYNC_KEYS = ['last_sync_timestamp', 'plan_workout_sync_complete_v2']
+
 // Per tab: whose data is open here. The generation changes whenever that changes.
 let boundOwner: string | null = null
 let ownerGeneration = 0
@@ -217,6 +220,7 @@ const openAs = (owner: string, name: string, merged: boolean): void => {
 
   boundOwner = owner
   backupMerged = merged
+  restartAfterRun = false
   openLocalDatabase(name)
 }
 
@@ -295,12 +299,20 @@ const REFERENCES = {
 const time = (value: unknown): number => (value ? new Date(value as string | Date).getTime() || 0 : 0)
 const changedAt = (row: Row): number => time(row.updatedAt ?? row.createdAt)
 
+// Built-in routes and imported runs are created by each browser on its own, so the same
+// one has another id and creation time there. This names it; undefined for other rows.
+const sharedName = (row: Row): string | undefined => {
+  if (row.importRequestId) return `${row.importSource}:${row.importRequestId}`
+  return row.createdBy === 'system' && row.name ? `route:${row.name}` : undefined
+}
+
 /**
  * Adds a backup to the account's own database, in one transaction. Of the same
  * record, the version changed last stays. If another browser gave the same id to a
  * different record, the local one moves to a new id and keeps its links.
+ * Returns true if local rows got new ids.
  */
-const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<void> => {
+const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<boolean> => {
   const user = reviveDates(snapshot.user)
   const incoming: Record<(typeof BACKED_UP)[number], Row[]> = {
     plans: snapshot.plan ? [reviveDates(snapshot.plan)] : [],
@@ -312,28 +324,46 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
 
   const store = new RunSmartDB(name)
   try {
-    await store.transaction('rw', store.tables, async () => {
+    return await store.transaction('rw', store.tables, async () => {
       const changed: Array<[table: string, rows: Row[]]> = []
       const newIds: Array<{ fields: readonly string[]; ids: Map<number, number> }> = []
 
       for (const table of BACKED_UP) {
         const rows = store.table<Row, number>(table)
-        const keep: Row[] = []
-        changed.push([table, keep])
-        const ids = new Map<number, number>()
-        const lastId = ((await rows.toCollection().primaryKeys()) as number[])
-          .concat(incoming[table].map((row) => row.id ?? 0))
-          .reduce((max, id) => Math.max(max, id), 0)
-        for (const row of incoming[table]) {
-          const local = row.id === undefined ? undefined : await rows.get(row.id)
-          const sameRecord = !local || time(local.createdAt) === time(row.createdAt)
-          if (!local || !sameRecord || changedAt(row) >= changedAt(local)) keep.push(row)
-          if (sameRecord) continue
-          const id = lastId + ids.size + 1
-          await rows.delete(row.id)
-          await rows.add({ ...local, id })
-          ids.set(row.id, id)
+        const local = await rows.toArray()
+        const byId = new Map(local.map((row) => [row.id, row]))
+        const byName = new Map(local.map((row) => [sharedName(row), row]))
+
+        // The backup's version of each local row that it has too.
+        const versions = new Map<Row, Row>()
+        const unmatched = incoming[table].filter((row) => {
+          const sameId = byId.get(row.id)
+          if (!sameId || time(sameId.createdAt) !== time(row.createdAt)) return true
+          versions.set(sameId, row)
+          return false
+        })
+        for (const row of unmatched) {
+          const sameName = sharedName(row) && byName.get(sharedName(row))
+          if (sameName && !versions.has(sameName)) versions.set(sameName, row)
         }
+
+        const backupIds = new Set(incoming[table].map((row) => row.id))
+        let lastId = [...byId.keys(), ...backupIds].reduce((max, id) => Math.max(max, id ?? 0), 0)
+        const ids = new Map<number, number>()
+        const moved: Row[] = []
+        const older = new Set<Row>()
+        for (const row of local) {
+          const version = versions.get(row)
+          const id = version ? version.id : backupIds.has(row.id) ? (lastId += 1) : row.id
+          if (id !== row.id) ids.set(row.id, id)
+          const localStays = !version || changedAt(row) > changedAt(version)
+          if (version && localStays) older.add(version)
+          if (localStays && id !== row.id) moved.push({ ...row, id })
+        }
+        await rows.bulkDelete([...ids.keys()])
+        await rows.bulkPut(moved)
+        // Written last: the links in backup rows are right already.
+        changed.push([table, incoming[table].filter((row) => !older.has(row))])
         if (ids.size) newIds.push({ fields: REFERENCES[table], ids })
       }
 
@@ -368,11 +398,15 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
       if (backupPlan) {
         await store.plans.bulkPut(active.filter((plan) => plan !== current).map((plan) => ({ ...plan, isActive: false })))
       }
+      return newIds.length > 0
     })
   } finally {
     store.close()
   }
 }
+
+// The merged data waits for the end of a run before the screens start again on it.
+let restartAfterRun = false
 
 // How long an account with data on this browser waits for its backup before it opens.
 const BACKUP_WAIT_MS = 3000
@@ -425,7 +459,7 @@ const bindOnce = async (sessionOwner: string, isCurrent: () => boolean, early?: 
   // Unchanged since this browser last matched it: local data is the same or newer.
   const upToDate = !backup.snapshot || Boolean(own?.hasUser &&
     window.localStorage.getItem(syncedKey(sessionOwner)) === backup.snapshot.capturedAt)
-  if (isOpen && upToDate) {
+  if (isOpen && upToDate && !restartAfterRun) {
     backupMerged = true
     return true
   }
@@ -433,7 +467,9 @@ const bindOnce = async (sessionOwner: string, isCurrent: () => boolean, early?: 
     // A merge can give rows new ids, so not under a run that is being recorded.
     if (isOpen && isRunInProgress()) return true
     try {
-      await mergeBackup(name, backup.snapshot)
+      const newIds = await mergeBackup(name, backup.snapshot)
+      // The cloud copy of runs and goals is keyed by local id: send all of them again.
+      if (newIds) RESYNC_KEYS.forEach((key) => window.localStorage.removeItem(key))
       window.localStorage.setItem(syncedKey(sessionOwner), backup.snapshot.capturedAt)
       window.localStorage.setItem(MERGED_STORAGE_KEY, `${sessionOwner} ${crypto.randomUUID()}`)
     } catch (error) {
@@ -445,6 +481,11 @@ const bindOnce = async (sessionOwner: string, isCurrent: () => boolean, early?: 
     }
   }
   if (!isCurrent()) return false
+  // A run started during the merge: its screen stays, and the next bind finishes this.
+  if (isOpen && isRunInProgress()) {
+    restartAfterRun = true
+    return true
+  }
   openAs(sessionOwner, name, true)
   return true
 }

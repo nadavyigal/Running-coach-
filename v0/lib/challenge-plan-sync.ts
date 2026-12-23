@@ -1,6 +1,7 @@
 import { startChallenge } from './challengeEngine'
 import { dbUtils } from './dbUtils'
 import type { ChallengeTemplate, Goal, Run, User } from './db'
+import { captureLocalDataGuard, writeForCurrentLocalData } from './userMemory'
 
 type ChallengeTemplateInput = Pick<
   ChallengeTemplate,
@@ -186,7 +187,9 @@ async function buildChallengePlanRequestBody(
 export async function syncPlanWithChallenge(
   userId: number,
   planId: number,
-  challenge: ChallengeTemplateInput
+  challenge: ChallengeTemplateInput,
+  // The plan takes long to generate. If the account changes meanwhile, it is dropped.
+  isCurrent: () => boolean = captureLocalDataGuard()
 ): Promise<ChallengePlanSyncResult> {
   if (typeof window === 'undefined') {
     return {
@@ -225,7 +228,11 @@ export async function syncPlanWithChallenge(
 
     const generatedPlan = data?.plan
     if (generatedPlan?.workouts && Array.isArray(generatedPlan.workouts)) {
-      await dbUtils.updatePlanWithAIWorkouts(planId, generatedPlan)
+      const saved = await writeForCurrentLocalData(isCurrent, () =>
+        dbUtils.updatePlanWithAIWorkouts(planId, generatedPlan))
+      if (!saved) {
+        return { planUpdated: false, source: 'none', error: 'The account changed before the plan was saved.' }
+      }
       return {
         planUpdated: true,
         source: data?.source === 'ai' ? 'ai' : 'fallback',
@@ -252,6 +259,7 @@ export async function startChallengeAndSyncPlan({
   challenge,
   startDate,
 }: StartChallengeAndSyncInput): Promise<ChallengePlanSyncResult> {
+  const isCurrent = captureLocalDataGuard()
   await startChallenge(userId, challenge.slug, planId, startDate)
-  return syncPlanWithChallenge(userId, planId, challenge)
+  return syncPlanWithChallenge(userId, planId, challenge, isCurrent)
 }

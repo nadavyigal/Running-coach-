@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { OnboardingScreen } from "./onboarding-screen"
 import { dbUtils } from "@/lib/dbUtils"
+import { suspendLocalData } from "@/lib/userMemory"
 
 const mockToast = vi.fn()
 const mockOnComplete = vi.fn()
@@ -136,6 +137,26 @@ describe("OnboardingScreen", () => {
     expect(screen.getByText("Finish setup to save your profile and create your starter plan.")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Create my plan" })).toBeEnabled()
   })
+
+  it.each([[true, 0], [false, 1]])(
+    "saves the AI plan only if the account did not change meanwhile (changed: %s)",
+    async (changed, saves) => {
+      let answer!: (response: unknown) => void
+      global.fetch = vi.fn(() => new Promise((resolve) => { answer = resolve })) as unknown as typeof fetch
+      render(<OnboardingScreen onComplete={mockOnComplete} />)
+      await goToSummaryStep()
+      fireEvent.click(screen.getByLabelText(/I have read and agree/i))
+      fireEvent.click(screen.getByRole("button", { name: "Create my plan" }))
+      await waitFor(() => expect(global.fetch).toHaveBeenCalledWith("/api/generate-plan", expect.anything()))
+
+      if (changed) suspendLocalData(null) // The visitor signs in to another account.
+      const json = vi.fn().mockResolvedValue({ plan: { workouts: [{ week: 1, day: "Mon" }] } })
+      answer({ ok: true, json })
+      await waitFor(() => expect(json).toHaveBeenCalled())
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(dbUtils.updatePlanWithAIWorkouts).toHaveBeenCalledTimes(saves)
+    }
+  )
 
   it("shows a live final-step status and disables back navigation while setup is in progress", async () => {
     ;(dbUtils.completeOnboardingAtomic as any).mockImplementation(

@@ -10,6 +10,7 @@
 	import { SyncService } from '@/lib/sync/sync-service';
 	import { useAuth } from '@/lib/auth-context';
 	import { useData } from '@/contexts/DataContext';
+	import { Button } from '@/components/ui/button';
 	import { isDatabaseSuspended, whenDatabaseReady } from '@/lib/db';
 import { RunRecoveryModal } from '@/components/run-recovery-modal';
 import { HomepageIntro } from '@/components/homepage-intro';
@@ -257,7 +258,7 @@ export default function RunSmartApp() {
   const dbUtilsRef = useRef<any>(null)
 
   // Get auth context for sync
-  const { user, profileId } = useAuth()
+  const { user, profileId, signOut } = useAuth()
   const { error: accountDataError } = useData()
 
 
@@ -711,6 +712,11 @@ export default function RunSmartApp() {
           <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading CoachRunner...</p>
           <p className="mt-2 text-sm text-gray-500">{accountDataError ?? 'This may take a few seconds'}</p>
+          {accountDataError && user && (
+            <Button variant="outline" className="mt-4" onClick={() => { signOut().catch(() => undefined) }}>
+              Sign out
+            </Button>
+          )}
         </div>
       </div>
     )

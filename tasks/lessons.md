@@ -119,6 +119,11 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 ### Lesson: Work that waits on the network must check the account again before it writes
 - Trigger: Per-account local databases (PR #211). A plan generated during an account switch was saved into the next account, and onboarding cleanup could delete the next account's rows.
 - Future Rule: Take `captureLocalDataGuard()` before the wait, and write through `writeForCurrentLocalData`. For localStorage items of an account, use `accountItemKey`, because another tab may have moved the shared key to a different account.
+- Two reviews each found places the previous round had missed. List every file that sends a request and then writes local data by id, and check the whole list once.
+
+### Lesson: Two browsers create the same thing with different ids
+- Trigger: PR #211 matched backup rows by id and creation time. Built-in routes and imported runs are created in each browser, so a merge doubled them.
+- Future Rule: Match such rows by a stable name (`importRequestId`, built-in route name). When a merge gives rows new ids, sync all of them to the cloud again.
 
 ### Lesson: "Not confirmed yet" is its own state, not an account change
 - Trigger: PR #211 keyed the whole app on the confirmed session. An offline start opened the data but showed none, and the reconnect remounted the app and stopped a run being recorded.

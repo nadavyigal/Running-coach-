@@ -6,7 +6,7 @@ const A = '00000000-0000-4000-8000-00000000000a'
 const B = '00000000-0000-4000-8000-00000000000b'
 const T0 = '2026-12-01T08:00:00.000Z'
 
-type Server = { session: string | null; backups: Record<string, any>; offline: boolean; authOffline?: boolean; puts: Array<{ owner: string; name: string }> }
+type Server = { session: string | null; backups: Record<string, any>; offline: boolean; authOffline?: boolean; broken?: boolean; puts: Array<{ owner: string; name: string }> }
 
 const account = (id: string) => ({ id, email: `${id.slice(-1)}@example.test` })
 const backup = (name: string, firstRunId: number, userId = 1) => ({
@@ -27,6 +27,7 @@ async function serve(target: BrowserContext | Page, server: Server) {
   })
   await target.route('**/api/user-memory', async (route) => {
     if (server.offline) return route.abort('internetdisconnected')
+    if (server.broken) return route.fulfill({ status: 500, json: {} })
     const owner = route.request().headers()['x-runsmart-memory-owner'] ?? ''
     if (!server.session) return route.fulfill({ status: 401, json: {} })
     if (owner !== server.session) return route.fulfill({ status: 409, json: {} })
@@ -265,4 +266,21 @@ test('offline start shows the account data, and neither the connection nor anoth
   await expect.poll(() => page.evaluate(() => (window as any).samePage ?? 'new page').catch(() => null)).toBe('new page')
   expect(await rowsOf(other, B, 'activeRecordingSessions')).toEqual([])
   for (const { owner, name } of server.puts) expect(name).toBe(owner === A ? 'A' : 'New Runner')
+})
+
+test('an account whose backup cannot be read, on a phone, can sign out and use the app', async ({ context }) => {
+  await prepare(context)
+  const server: Server = { session: A, backups: {}, offline: false, broken: true, puts: [] }
+  await serve(context, server)
+  const page = await context.newPage()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/today')
+  await expect(page.getByText('Could not load account data. Retrying.')).toBeVisible()
+  const signOut = page.getByRole('button', { name: 'Sign out' })
+  await expect(signOut).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: test.info().outputPath('waiting.png') })
+  await signOut.click()
+  await expect(page.getByText('What is your main goal?')).toBeVisible()
+  expect(await databaseOf(page, A)).toBeUndefined()
+  expect(server.puts).toEqual([])
 })

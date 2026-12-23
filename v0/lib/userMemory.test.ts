@@ -242,6 +242,56 @@ describe('local data and backups per account', () => {
 
       expect(await names(tab)).toEqual(['A renamed offline'])
     })
+
+    it('keeps one copy of a built-in route or an imported run that both browsers created for themselves', async () => {
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      const route = (id: number, name: string, createdAt: string, createdBy = 'system') => ({ id, name, createdBy, createdAt })
+      const imported = (id: number, activity: string, createdAt = T0) =>
+        ({ ...run(id, activity, createdAt), importSource: 'garmin', importRequestId: activity })
+      await tab.db.routes.bulkAdd([route(1, 'Beach', T0), route(2, 'Park', T0), route(3, 'Mine', T0, 'user')] as any)
+      await tab.db.runs.bulkAdd([imported(1, 'x'), imported(2, 'y'), { ...run(3, 'own'), routeId: 1 }])
+      await tab.db.personalRecords.add({ userId: 1, runId: 1, recordType: 'longest_run' } as any)
+      await tab.bindLocalDataToAccount('signed-out')
+
+      const later = '2026-12-10T08:00:00.000Z'
+      // The other browser numbered them the other way round.
+      api.backups[ACCOUNT_A] = backup('A', {
+        routes: [route(1, 'Park', later), route(2, 'Beach', later), route(3, 'Mine', later, 'user')],
+        runs: [imported(1, 'y', later), imported(2, 'x', later)],
+      })
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+
+      const routes = await tab.db.routes.toArray()
+      expect(routes.map((row) => row.name).sort()).toEqual(['Beach', 'Mine', 'Mine', 'Park'])
+      const runs = await tab.db.runs.toArray()
+      expect(runs.map((row) => row.notes).sort()).toEqual(['own', 'x', 'y'])
+      const ownRoute = runs.find((row) => row.notes === 'own')!.routeId
+      expect(routes.find((row) => row.id === ownRoute)?.name).toBe('Beach')
+      const recordRun = (await tab.db.personalRecords.toArray())[0].runId
+      expect(runs.find((row) => row.id === recordRun)?.notes).toBe('x')
+    })
+
+    it('syncs everything to the cloud again when a merge gave rows new ids, and only then', async () => {
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      await tab.db.runs.add(run(1, 'local run'))
+      const later = '2026-12-10T08:00:00.000Z'
+      const restart = async (snapshot: unknown) => {
+        window.localStorage.setItem('last_sync_timestamp', later)
+        window.localStorage.setItem('plan_workout_sync_complete_v2', 'true')
+        api.backups[ACCOUNT_A] = snapshot
+        await (await openTab()).bindLocalDataToAccount(ACCOUNT_A)
+        return [window.localStorage.getItem('last_sync_timestamp'), window.localStorage.getItem('plan_workout_sync_complete_v2')]
+      }
+
+      expect(await restart(backup('one', { runs: [run(1, 'local run')] }))).toEqual([later, 'true'])
+      expect(await restart(backup('two', { runs: [run(1, 'phone run', later)] }))).toEqual([null, null])
+    })
   })
 
   describe('two tabs without Web Locks', () => {
@@ -781,6 +831,35 @@ describe('local data and backups per account', () => {
       expect(sameData()).toBe(false)
       expect((await offline.db.users.toArray()).map((row) => row.id)).toEqual([7])
       expect(offline.canUploadLocalData(ACCOUNT_A)).toBe(true)
+    })
+
+    it('a run started while the backup is being merged keeps its screen until it is saved', async () => {
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      const offline = await openTab()
+      await offline.resumeLastLocalData()
+      const { setRunInProgress } = await import('./runInProgress')
+      const sameData = offline.captureLocalDataGuard(ACCOUNT_A)
+      api.backups[ACCOUNT_A] = backup('A', { runs: [run(2, 'other browser')] })
+      // The runner presses start after the check, before the merge has finished.
+      const { RunSmartDB } = offline.database
+      const transaction = vi.spyOn(RunSmartDB.prototype, 'transaction').mockImplementationOnce(function (this: any, ...args: any[]) {
+        setRunInProgress(true)
+        return (Dexie.prototype.transaction as any).apply(this, args)
+      } as any)
+
+      expect(await offline.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(transaction).toHaveBeenCalled()
+      transaction.mockRestore()
+      expect(sameData()).toBe(true)
+
+      setRunInProgress(false)
+      expect(await offline.bindLocalDataToAccount(ACCOUNT_A)).toBe(true)
+      expect(sameData()).toBe(false)
+      expect(offline.canUploadLocalData(ACCOUNT_A)).toBe(true)
+      expect(await notes(offline, 'runs')).toEqual(['other browser'])
     })
 
     it('with nothing new in the backup, uploads start and the open data is not touched', async () => {

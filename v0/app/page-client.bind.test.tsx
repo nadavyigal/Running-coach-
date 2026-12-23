@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const dbUtils = vi.hoisted(() => ({
@@ -9,9 +9,10 @@ const dbUtils = vi.hoisted(() => ({
   ensureUserReady: vi.fn(async () => ({ id: 1, onboardingComplete: false })),
 }))
 const data = vi.hoisted(() => ({ error: null as string | null }))
+const auth = vi.hoisted(() => ({ user: null as { id: string } | null, profileId: null, signOut: vi.fn(async () => undefined) }))
 
 vi.mock('@/lib/dbUtils', () => ({ dbUtils }))
-vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: null, profileId: null }) }))
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => auth }))
 vi.mock('@/contexts/DataContext', () => ({ useData: () => data }))
 vi.mock('@/lib/run-recording', () => ({ syncUserRunData: vi.fn(async () => ({})) }))
 vi.mock('@/lib/recording-checkpoint', () => ({
@@ -29,6 +30,7 @@ describe('page startup waits for the account data', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     data.error = null
+    auth.user = null
     suspendDatabase()
   })
   afterEach(() => openLocalDatabase('RunSmartDB'))
@@ -43,6 +45,14 @@ describe('page startup waits for the account data', () => {
 
     openLocalDatabase('RunSmartDB')
     await waitFor(() => expect(dbUtils.ensureUserReady).toHaveBeenCalledTimes(1))
+  })
+
+  it('an account whose data cannot be opened can sign out instead of waiting', async () => {
+    data.error = 'Could not load account data. Retrying.'
+    auth.user = { id: 'a' }
+    render(<RunSmartApp />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    expect(auth.signOut).toHaveBeenCalledTimes(1)
   })
 
   it('a page replaced while waiting never starts', async () => {

@@ -2,6 +2,7 @@
 
 import { db, type Run } from '@/lib/db'
 import { updateRun } from '@/lib/dbUtils'
+import { captureLocalDataGuard } from '@/lib/userMemory'
 
 const GARMIN_RUN_MIRROR_LIMIT = 200
 
@@ -34,6 +35,7 @@ function mapSupabaseRunToDexie(userId: number, row: Record<string, unknown>): Om
 }
 
 export async function mirrorRecentGarminRunsToDexie(userId: number): Promise<number> {
+  const isCurrent = captureLocalDataGuard()
   // 200-row window so reconciliation can detect server-side deletions
   const response = await fetch(`/api/devices/garmin/runs?userId=${encodeURIComponent(String(userId))}&limit=${GARMIN_RUN_MIRROR_LIMIT}`, {
     method: 'GET',
@@ -50,6 +52,9 @@ export async function mirrorRecentGarminRunsToDexie(userId: number): Promise<num
   if (!response.ok || payload.success === false) {
     throw new Error(payload.error ?? 'Failed to load Garmin runs from CoachRunner')
   }
+
+  // The account changed while the runs were loading.
+  if (!isCurrent()) return 0
 
   const remoteRows = (payload.runs ?? []).filter(
     (row) => typeof row.source_activity_id === 'string'

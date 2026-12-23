@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 
 import { getLatestPlanAdjustments, recordPlanAdjustment } from '@/lib/server/plan-adjustments'
 import { createClient } from '@/lib/supabase/server'
+import { USER_MEMORY_OWNER_HEADER } from '@/lib/userMemoryOwner'
 
 export const dynamic = 'force-dynamic'
 
@@ -82,6 +83,12 @@ export async function POST(req: Request) {
     authUserId = user?.id ?? null
   } catch {
     authUserId = null
+  }
+
+  // The browser names the account its data belongs to. Never store it under another one.
+  const dataOwner = req.headers.get(USER_MEMORY_OWNER_HEADER)
+  if (dataOwner && authUserId && dataOwner !== authUserId) {
+    return NextResponse.json({ error: 'This request was made for a different account.' }, { status: 409 })
   }
 
   try {

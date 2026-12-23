@@ -15,6 +15,7 @@ vi.mock('@/lib/analytics', () => ({
 }))
 
 const requests: string[] = []
+const adjustmentOwners: Array<string | undefined> = []
 let close = () => {}
 
 async function openAsA() {
@@ -66,8 +67,12 @@ describe('a run of A while the tab moves to B', () => {
     await wipeBrowser()
     requests.length = 0
     generatePlan.mockReset()
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    adjustmentOwners.length = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       requests.push(url)
+      if (url === '/api/plan/adjustments') {
+        adjustmentOwners.push((init?.headers as Record<string, string>)['x-runsmart-memory-owner'])
+      }
       return new Response(JSON.stringify({ snapshot: null, profileId: null }))
     }))
   })
@@ -147,6 +152,62 @@ describe('a run of A while the tab moves to B', () => {
     expect(result.success).toBe(false)
     expect(await app.contents()).toEqual(untouchedB)
     expect((await app.db.users.toArray()).map((row) => row.name)).toEqual(['B'])
+  })
+
+  describe('a plan the server is still generating', () => {
+    // The answer of /api/generate-plan arrives after the tab moved to B.
+    const answerAfterSwitch = (switchToB: () => Promise<void>) =>
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        requests.push(url)
+        if (url !== '/api/generate-plan') return new Response(JSON.stringify({ snapshot: null, profileId: null }))
+        await switchToB()
+        return new Response(JSON.stringify({ plan: { title: 'plan for A', workouts: [{ week: 1, day: 'Mon', type: 'easy', distance: 3 }] } }))
+      }))
+
+    it('for a challenge does not reach B', async () => {
+      const app = await openAsA()
+      const { syncPlanWithChallenge } = await import('./challenge-plan-sync')
+      answerAfterSwitch(app.switchToB)
+      const result = await syncPlanWithChallenge(1, 1, { slug: 's', name: 'n', durationDays: 21 } as any)
+      expect(result.planUpdated).toBe(false)
+      expect(requests).toContain('/api/generate-plan')
+      expect(await app.contents()).toEqual(untouchedB)
+    })
+
+    it('after feedback does not reach B', async () => {
+      const app = await openAsA()
+      const { planAdaptationEngine } = await import('./planAdaptationEngine')
+      answerAfterSwitch(app.switchToB)
+      await expect(planAdaptationEngine.adaptExistingPlan(1, 'feedback')).rejects.toThrow(/account changed/i)
+      expect(await app.contents()).toEqual(untouchedB)
+    })
+
+    it('after feedback replaces the plan when the account stays the same', async () => {
+      const app = await openAsA()
+      const { planAdaptationEngine } = await import('./planAdaptationEngine')
+      answerAfterSwitch(async () => undefined)
+      await planAdaptationEngine.adaptExistingPlan(1, 'feedback')
+      expect((await app.contents()).plans).toEqual([['plan for A', true], ['A plan', false]].reverse())
+    })
+  })
+
+  it('imported runs that arrive late do not reach B', async () => {
+    const app = await openAsA()
+    const { mirrorRecentGarminRunsToDexie } = await import('./garmin/client-sync')
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.startsWith('/api/devices/garmin/runs')) return new Response(JSON.stringify({ snapshot: null, profileId: null }))
+      await app.switchToB()
+      return new Response(JSON.stringify({ success: true, runs: [{ source_activity_id: 'x', distance: 5, duration: 1800 }] }))
+    }))
+    expect(await mirrorRecentGarminRunsToDexie(1)).toBe(0)
+    expect(await app.contents()).toEqual(untouchedB)
+  })
+
+  it('the plan change log names the account whose run it holds', async () => {
+    const app = await openAsA()
+    generatePlan.mockResolvedValue(planData)
+    await app.recordRunWithSideEffects(runInput)
+    expect(adjustmentOwners).toEqual([ACCOUNT_A])
   })
 
   it('without a change of account, the plan is updated', async () => {
