@@ -50,7 +50,9 @@
   //   calls parseExpression, which cron-parser 5 no longer has, so an override
   //   would break it. The fix needs bullmq 6 (breaking, and ioredis becomes a
   //   direct dependency). Reachable if we add a repeat job or scheduler whose
-  //   pattern comes from a user. Remove when bullmq is upgraded to 6.
+  //   pattern comes from a user. Remove when the lockfile has cron-parser 5.10.1
+  //   or later. Early bullmq 6 releases still pin an affected one: 6.0.0 pins
+  //   5.6.1, while 6.9.0 pins 5.10.7.
   //
   // GHSA-rwwr-mcmf-whxp (plist <5.0.1, high), added 2026-12-23, founder approved:
   //   a crafted binary plist exhausts memory in parseBinary. The installed plist
@@ -58,8 +60,8 @@
   //   @capacitor/cli 7 and its native-run (devDependency), which run on the
   //   founder's Mac and never ship to Vercel. plist 5 is ESM-only, and
   //   @capacitor/cli 9.2.1 (latest) still needs plist ^3.1.0 (checked
-  //   2026-12-23). Reachable only if that changes. Remove when @capacitor/cli
-  //   depends on plist 5.0.1 or later.
+  //   2026-12-23). Reachable only if that changes. Remove when both
+  //   @capacitor/cli and native-run are off plist versions below 5.0.1.
   "high": true,
   "allowlist": [
     "GHSA-82fw-gwwq-j7x9", "GHSA-qxg6-89mg-rqv8",
