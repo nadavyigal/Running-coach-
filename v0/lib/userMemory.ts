@@ -359,6 +359,7 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
     return await store.transaction('rw', store.tables, async () => {
       const changed: Array<[table: string, rows: Row[]]> = []
       const newIds = new Map<BackedUp, Map<number, number | undefined>>()
+      let rowsMoved = false
       // Backup rows that this browser has too, with the local version.
       const localVersions = new Map<Row, Row>()
       let samePlan: { mine: number; theirs: number } | undefined
@@ -374,7 +375,8 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
         const versions = new Map<Row, Row>()
         const unmatched = incoming[table].filter((row) => {
           const same = byKey.get(rowKey(row))
-          if (!same) return true
+          // Two imports can get the same id and time; their activity tells them apart.
+          if (!same || row.importRequestId !== same.importRequestId) return true
           versions.set(same, row)
           return false
         })
@@ -422,9 +424,15 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
           if (version && localStays) older.add(version)
           if (localStays && id !== row.id) moved.push({ ...row, id, originKey: rowKey(version ?? row) })
         }
+        rowsMoved ||= ids.size > 0
         await rows.bulkDelete([...ids.keys()])
         await rows.bulkPut(moved)
         changed.push([table, incoming[table].filter((row) => !older.has(row))])
+        // A link can outlive its row. Clear it before another row gets that id.
+        const localIds = new Set(local.map((row) => row.id))
+        for (const id of [...backupIds, ...moved.map((row) => row.id)]) {
+          if (!localIds.has(id)) ids.set(id, undefined)
+        }
         if (ids.size) newIds.set(table, ids)
       }
 
@@ -449,18 +457,16 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
       if (renumberUser) await store.users.clear()
       await store.users.put(keepLocalUser ? { ...localUser, id: user.id! } : user)
       // Links between backup rows are right already. A link to a row that is not in the backup,
-      // such as a workout of an older plan, must not reach a local row that has the same id.
+      // such as a workout of an older plan, says nothing here: a local row can have or get that id.
       for (const target of BACKED_UP) {
         const inBackup = new Set(incoming[target].map((row) => row.id))
-        const localIds = new Set(await store.table(target).toCollection().primaryKeys())
         for (const [, rows] of changed) {
           for (const row of rows) {
             for (const field of REFERENCES[target]) {
               if (row[field] == null || inBackup.has(row[field])) continue
               const mine = localVersions.get(row)?.[field]
               const ids = newIds.get(target)
-              if (mine != null) row[field] = ids?.has(mine) ? ids.get(mine) : mine
-              else if (localIds.has(row[field])) row[field] = undefined
+              row[field] = mine != null && ids?.has(mine) ? ids.get(mine) : mine
             }
           }
         }
@@ -481,7 +487,7 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
       if (backupPlan) {
         await store.plans.bulkPut(active.filter((plan) => plan !== current).map((plan) => ({ ...plan, isActive: false })))
       }
-      return newIds.size > 0
+      return rowsMoved
     })
   } finally {
     store.close()

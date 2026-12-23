@@ -274,6 +274,20 @@ describe('local data and backups per account', () => {
       expect(runs.find((row) => row.id === recordRun)?.notes).toBe('x')
     })
 
+    it('keeps imported runs apart that got the same id and time in two browsers', async () => {
+      const imported = (id: number, activity: string) =>
+        ({ ...run(id, activity), importSource: 'garmin', importRequestId: activity })
+      const api = server()
+      const tab = await openTab()
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      await tab.db.users.add(user(1, 'A'))
+      await tab.db.runs.bulkAdd([imported(1, 'X'), imported(2, 'Y')])
+      await tab.bindLocalDataToAccount('signed-out')
+      api.backups[ACCOUNT_A] = backup('A', { runs: [imported(1, 'Z'), imported(2, 'X')] })
+      await tab.bindLocalDataToAccount(ACCOUNT_A)
+      expect(await notes(tab, 'runs')).toEqual(['X', 'Y', 'Z'])
+    })
+
     it('syncs everything to the cloud again when a merge gave rows new ids, and only then', async () => {
       const api = server()
       const tab = await openTab()
@@ -831,6 +845,22 @@ describe('local data and backups per account', () => {
         // The run belongs to an older plan, whose workouts are not in the backup.
         const linked = { ...run(5, 'of an older plan'), workoutId: 9 }
         const tab = await merge([workout(9, 5, LATER)], [], [], { ...plan(), createdAt: new Date(LATER) }, { ...plan(), id: 2 }, [linked])
+        expect((await tab.db.runs.toArray()).map((row) => row.workoutId)).toEqual([undefined])
+      })
+
+      it('drops a backup link to a workout outside the backup, so that no later workout can take its id', async () => {
+        const linked = { ...run(5, 'of an older plan'), workoutId: 9 }
+        const tab = await merge([workout(1, 5, T0)], [workout(1, 5, T0)], [], plan(), plan(), [linked])
+        expect((await tab.db.runs.toArray()).map((row) => row.workoutId)).toEqual([undefined])
+      })
+
+      it.each([
+        ['a workout of the backup', [workout(5, 8, LATER, { scheduledDate: new Date(TUESDAY) })], 5],
+        ['a local workout that moves', [workout(1, 8, LATER, { scheduledDate: new Date(TUESDAY) })], 2],
+      ])('a local run whose workout is gone does not link to %s that gets the same id', async (_name, incoming, goneId) => {
+        const linked = { ...run(1, 'linked'), workoutId: goneId }
+        const tab = await merge([workout(1, 5, EARLIER, { completed: true })], incoming, [linked])
+        expect((await tab.db.workouts.toArray()).map((row) => row.id)).toContain(goneId)
         expect((await tab.db.runs.toArray()).map((row) => row.workoutId)).toEqual([undefined])
       })
 

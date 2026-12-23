@@ -139,4 +139,4 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 
 ### Lesson: A local id is not an identity once rows can move
 - Trigger: A merge gave rows new ids. A third browser still had the old ids, did not recognise the rows, and kept two copies. A link to a row outside the backup reached an unrelated local row.
-- Future Rule: Give a row a key that survives a new id, check links whose target is not in the payload, and test merges with three browsers.
+- Future Rule: Give a row a key that survives a new id, clear links whose target is missing before a new row can get that id, and test merges with three browsers.
