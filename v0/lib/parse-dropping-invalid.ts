@@ -9,18 +9,6 @@ const formatPath = (path: Path) =>
     ''
   )
 
-// Later array items and deeper paths first, so removing one never shifts the next.
-function byRemovalOrder(a: Path, b: Path): number {
-  for (let i = 0; i < Math.min(a.length, b.length); i += 1) {
-    const left = a[i]
-    const right = b[i]
-    if (left === right) continue
-    if (typeof left === 'number' && typeof right === 'number') return right - left
-    return String(left) < String(right) ? -1 : 1
-  }
-  return b.length - a.length
-}
-
 function valueAt(root: Container, path: Path): unknown {
   return path.reduce<unknown>(
     (value, key) => (typeof value === 'object' && value !== null ? (value as Container)[key] : undefined),
@@ -28,12 +16,17 @@ function valueAt(root: Container, path: Path): unknown {
   )
 }
 
-function removeAt(root: Container, path: Path): void {
-  const parent = valueAt(root, path.slice(0, -1))
-  const key = path.at(-1)
-  if (key === undefined) return
-  if (Array.isArray(parent)) parent.splice(Number(key), 1)
-  else delete (parent as Container)[key]
+// One pass per container: splicing items out one by one is quadratic.
+function removeKeys(container: Container, keys: Set<PropertyKey>): void {
+  if (Array.isArray(container)) {
+    let kept = 0
+    container.forEach((item, index) => {
+      if (!keys.has(index)) container[kept++] = item
+    })
+    container.length = kept
+  } else {
+    for (const key of keys) delete container[key]
+  }
 }
 
 /**
@@ -60,17 +53,18 @@ export function parseDroppingInvalid<S extends z.ZodType>(
     const parsed = schema.safeParse(remaining)
     if (parsed.success) return { data: parsed.data, dropped: [...dropped].sort() }
 
-    // Choose every target before removing any. A missing required field has
-    // nothing to remove, so its container goes instead.
-    const targets = new Map<string, Path>()
+    // Find every container before removing anything, so indexes stay correct.
+    // A missing required field has nothing to remove, so its container goes instead.
+    const removals = new Map<Container, Set<PropertyKey>>()
     for (const { path } of parsed.error.issues) {
       const target = valueAt(remaining, path) === undefined ? path.slice(0, -1) : path
-      if (target.length === 0) throw parsed.error
-      targets.set(JSON.stringify(target), target)
-    }
-    for (const target of [...targets.values()].sort(byRemovalOrder)) {
-      removeAt(remaining, target)
+      const key = target.at(-1)
+      if (key === undefined) throw parsed.error
+      const container = valueAt(remaining, target.slice(0, -1)) as Container
+      const keys = removals.get(container) ?? new Set<PropertyKey>()
+      removals.set(container, keys.add(key))
       dropped.add(formatPath(target))
     }
+    for (const [container, keys] of removals) removeKeys(container, keys)
   }
 }

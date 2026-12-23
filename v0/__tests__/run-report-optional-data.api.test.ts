@@ -19,7 +19,10 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: mocks.warn, error: vi.fn(), debug: vi.fn(), log: vi.fn() },
 }))
 
+import { z } from "zod"
+
 import { POST } from "@/app/api/run-report/route"
+import { parseDroppingInvalid } from "@/lib/parse-dropping-invalid"
 
 const run = { id: 42, type: "easy", distanceKm: 5.2, durationSeconds: 1800, heartRateBpm: 148 }
 
@@ -193,6 +196,7 @@ describe("POST /api/run-report without a usable distance or duration", () => {
     ["distance is null", { run: { ...run, distanceKm: null } }, ["run.distanceKm"]],
     ["distance is absent", { run: { ...run, distanceKm: undefined } }, ["run.distanceKm"]],
     ["distance is zero", { run: { ...run, distanceKm: 0 } }, ["run.distanceKm"]],
+    ["distance is infinite", { run: { ...run, distanceKm: "Infinity" } }, ["run.distanceKm"]],
     ["duration is null", { run: { ...run, durationSeconds: null } }, ["run.durationSeconds"]],
     ["duration is negative", { run: { ...run, durationSeconds: -10 } }, ["run.durationSeconds"]],
     ["run is absent", {}, ["run.distanceKm", "run.durationSeconds"]],
@@ -226,4 +230,22 @@ describe("POST /api/run-report without a usable distance or duration", () => {
 
     expectRunKept(result)
   })
+})
+
+describe("parseDroppingInvalid", () => {
+  // Removing items one at a time took over 11 seconds of CPU for this list.
+  it("stays fast when a long list is full of invalid items", () => {
+    const schema = z.object({ tags: z.array(z.string()).optional() })
+    const count = 60_000
+    const body = { tags: [...Array(count).fill(0), ...Array(count).fill("ok")] }
+
+    const start = process.cpuUsage()
+    const { data, dropped } = parseDroppingInvalid(schema, body)
+    const used = process.cpuUsage(start)
+
+    expect(data.tags).toHaveLength(count)
+    expect(data.tags?.every((tag) => tag === "ok")).toBe(true)
+    expect(dropped).toEqual(["tags[]"])
+    expect((used.user + used.system) / 1000).toBeLessThan(4000)
+  }, 30_000)
 })

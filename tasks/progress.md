@@ -1,10 +1,10 @@
 # 2026-12-23: Run report drops only invalid optional data (web)
 
-Current Phase: Bug fix PR open on fix/run-report-optional-data, unmerged.
+Current Phase: Bug fix PR #233 open and unmerged; independent AI review approved after one fix.
 Active Story: Bad optional fields drop only themselves; a run without distance or duration gets a labelled fallback and no AI call.
 Next Recommended Story: iOS: leave negative GPS accuracies out of the first, last and average values it sends.
-Blockers: One independent AI review, then founder yes to merge (merge ships the live site).
-Last Validation: 2026-12-23 scripts/check.sh green in 238s: Vitest 1711 passed, 5 skipped.
+Blockers: Founder yes to merge (merge ships the live site).
+Last Validation: 2026-12-23 scripts/check.sh green in 284s: Vitest 1713 passed, 5 skipped.
 Last Updated: 2026-12-23
 
 # 2026-12-23: Run report keeps the run when the id is not a number (web)
