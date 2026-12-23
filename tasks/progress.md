@@ -1,3 +1,12 @@
+# 2026-12-23: Clear four dependency advisories blocking CI (web)
+
+Current Phase: Web CI unblock: four newly published npm advisories failed both audit jobs on every PR.
+Active Story: Patch parse5 (jsdom 27.4) and postcss-selector-parser; allowlist cron-parser and plist with dated reasons.
+Next Recommended Story: Rebase or rerun PR #229 once this merges.
+Blockers: Reviews, then founder yes to merge (merge ships the live site).
+Last Validation: 2026-12-23 lint, typechecks, audits, build pass; one today-screen test failed under parallel load, then shard 3 passed twice alone.
+Last Updated: 2026-12-23
+
 # 2026-12-19: scripts/check.sh and REVIEW.md (web)
 
 Current Phase: Agent guardrails Wave 2: one pre-done check command plus review rules in every product repo.
