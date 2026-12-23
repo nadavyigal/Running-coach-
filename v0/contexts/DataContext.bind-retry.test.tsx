@@ -5,16 +5,23 @@ const ACCOUNT_A = '00000000-0000-4000-8000-00000000000a'
 const ACCOUNT_B = '00000000-0000-4000-8000-00000000000b'
 
 const bindLocalDataToAccount = vi.hoisted(() => vi.fn())
-const session = vi.hoisted(() => ({ userId: '00000000-0000-4000-8000-00000000000a' }))
+const suspendLocalData = vi.hoisted(() => vi.fn())
+const resumeLastLocalData = vi.hoisted(() => vi.fn(async () => true))
+const session = vi.hoisted(() => ({ userId: '00000000-0000-4000-8000-00000000000a', unavailable: false }))
 const localUser = vi.hoisted(() => ({ current: null as { id: number; name: string } | null }))
 
 vi.mock('@/lib/userMemory', () => ({
   bindLocalDataToAccount,
   captureLocalDataGuard: () => () => true,
   syncUserMemory: vi.fn(async () => false),
+  suspendLocalData,
+  resumeLastLocalData,
+  onAccountChangedInAnotherTab: () => () => undefined,
 }))
 vi.mock('@/lib/auth-context', () => ({
-  useAuth: () => ({ user: { id: session.userId }, loading: false }),
+  useAuth: () => ({
+    user: session.unavailable ? null : { id: session.userId }, loading: false, sessionUnavailable: session.unavailable,
+  }),
 }))
 vi.mock('@/lib/hooks/useGarminRealtime', () => ({ useGarminRealtime: () => undefined }))
 vi.mock('@/lib/run-recording', () => ({
@@ -45,9 +52,32 @@ function Probe() {
 describe('DataProvider account bind', () => {
   beforeEach(() => {
     bindLocalDataToAccount.mockReset()
+    suspendLocalData.mockClear()
+    resumeLastLocalData.mockClear()
     session.userId = ACCOUNT_A
+    session.unavailable = false
     localUser.current = null
     seen = null
+  })
+
+  it('closes the local data before any child can touch it', async () => {
+    bindLocalDataToAccount.mockResolvedValue(true)
+    let closedBeforeChild = false
+    function Child() {
+      closedBeforeChild = suspendLocalData.mock.calls.some(([owner]) => owner === ACCOUNT_A)
+      return null
+    }
+    render(<DataProvider><Child /></DataProvider>)
+    expect(closedBeforeChild).toBe(true)
+    await waitFor(() => expect(bindLocalDataToAccount).toHaveBeenCalledWith(ACCOUNT_A))
+  })
+
+  it('opens the last used data without a bind when the session cannot be checked', async () => {
+    session.unavailable = true
+    render(<DataProvider><Probe /></DataProvider>)
+    await waitFor(() => expect(resumeLastLocalData).toHaveBeenCalledTimes(1))
+    expect(bindLocalDataToAccount).not.toHaveBeenCalled()
+    expect(seen?.user).toBeNull()
   })
 
   it('never reads a default user after false or thrown binds and recovers online', async () => {

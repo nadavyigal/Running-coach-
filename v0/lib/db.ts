@@ -1,4 +1,5 @@
-﻿import Dexie, { type EntityTable } from 'dexie';
+﻿import { DATABASE } from './constants';
+import Dexie, { type EntityTable } from 'dexie';
 
 // Recovery and wellness interfaces
 export interface SleepData {
@@ -1216,8 +1217,8 @@ export class RunSmartDB extends Dexie {
   challengeTemplates!: EntityTable<ChallengeTemplate, 'id'>;
   challengeProgress!: EntityTable<ChallengeProgress, 'id'>;
 
-  constructor() {
-    super('RunSmartDB');
+  constructor(name: string = DATABASE.NAME) {
+    super(name);
 
     // Consolidated schema - Single stable version with optimized compound indexes
     // Compound indexes format: [field1+field2] for multi-column queries
@@ -1494,6 +1495,41 @@ function checkIndexedDBSupport(): boolean {
 // Database instance - lazy initialization
 let dbInstance: RunSmartDB | null = null;
 
+// Each account on this browser has its own database (see lib/localDatabases.ts).
+// The app binds one before use (lib/userMemory.ts). While `suspended`, no database
+// is available, so nothing can read or write under the wrong account.
+let activeDatabaseName: string = DATABASE.NAME;
+let suspended = false;
+let openedBefore = false;
+const waiting: Array<() => void> = [];
+
+/** Closes the database and keeps it closed until openLocalDatabase(). */
+export function suspendDatabase(): void {
+  suspended = true;
+  dbInstance?.close();
+  dbInstance = null;
+}
+
+/** Makes `name` the database behind `db` and lets waiting work continue. */
+export function openLocalDatabase(name: string): void {
+  if (activeDatabaseName !== name) {
+    dbInstance?.close();
+    dbInstance = null;
+    activeDatabaseName = name;
+  }
+  suspended = false;
+  openedBefore = true;
+  waiting.splice(0).forEach((resume) => resume());
+}
+
+/** True while the account is changing. Errors from the old account's unfinished work are expected then. */
+export const isDatabaseSuspended = (): boolean => suspended;
+
+/** Resolves once a database is open; at once if it already is. */
+export function whenDatabaseReady(): Promise<void> {
+  return suspended ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve();
+}
+
 // Enhanced database initialization with error handling and concurrent access safety
 async function checkStorageQuota(): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.estimate) {
@@ -1524,7 +1560,7 @@ function createDatabaseInstance(): RunSmartDB | null {
     checkStorageQuota().catch(err => console.warn('[db:init] Storage check failed:', err));
 
     console.log('ג… IndexedDB support confirmed, initializing database...');
-    const db = new RunSmartDB();
+    const db = new RunSmartDB(activeDatabaseName);
     
     // Skip Dexie event wiring and transaction monkey-patching to avoid
     // non-fatal event subscription errors in some dev environments.
@@ -1596,6 +1632,8 @@ export function getDatabase(): RunSmartDB | null {
     // Server-side: return null
     return null;
   }
+
+  if (suspended) return null;
   
   if (!dbInstance) {
     dbInstance = createDatabaseInstance();
@@ -1667,6 +1705,11 @@ export async function safeDbOperation<T>(
       throw new Error(`Database operation '${operationName}' not available on server`);
     }
     
+    // At page load, wait for the first database. After that a closed database means
+    // the account is changing: work started under the old one must fail, not wait
+    // and then run on the new account's data.
+    if (suspended && !openedBefore) await whenDatabaseReady();
+
     if (!isDatabaseAvailable()) {
       if (fallbackValue !== undefined) {
         console.log(`נ”„ Database unavailable: Using fallback value for '${operationName}'`);

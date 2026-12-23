@@ -4,7 +4,14 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import type { User, Plan, Goal, Run, Workout } from "@/lib/db"
 import { dbUtils } from "@/lib/dbUtils"
 import { syncUserRunData } from "@/lib/run-recording"
-import { bindLocalDataToAccount, captureLocalDataGuard, syncUserMemory } from "@/lib/userMemory"
+import {
+  bindLocalDataToAccount,
+  captureLocalDataGuard,
+  onAccountChangedInAnotherTab,
+  resumeLastLocalData,
+  suspendLocalData,
+  syncUserMemory,
+} from "@/lib/userMemory"
 import { SIGNED_OUT_OWNER } from "@/lib/userMemoryOwner"
 import { useAuth } from "@/lib/auth-context"
 import { useGarminRealtime } from "@/lib/hooks/useGarminRealtime"
@@ -62,6 +69,17 @@ export type DataContextValue = {
 const DataContext = createContext<DataContextValue | null>(null)
 
 const BIND_RETRY_MS = 30_000
+
+// Another tab changed the account: start again under the new one. At most once per
+// 10 seconds, so two tabs that disagree about the session cannot reload each other forever.
+const RELOADED_AT_KEY = 'runsmart_account_reload_at'
+function reloadForNewAccount() {
+  suspendLocalData(null)
+  const last = Number(window.sessionStorage.getItem(RELOADED_AT_KEY) ?? 0)
+  if (Date.now() - last < 10_000) return
+  window.sessionStorage.setItem(RELOADED_AT_KEY, String(Date.now()))
+  window.location.reload()
+}
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -128,6 +146,10 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
   sessionOwner: string | null
   unavailable: boolean
 }) {
+  // Before any child renders: close local data that is not this account's, so no
+  // startup code can read it or create a user until the bind below succeeds.
+  useState(() => suspendLocalData(sessionOwner))
+
   // Core state
   const [user, setUser] = useState<User | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
@@ -325,8 +347,15 @@ function AccountDataProvider({ children, sessionOwner, unavailable }: {
     await Promise.all([refreshRuns(), refreshPlan()])
   }, [refreshPlan, refreshRuns, userId])
 
-  // Initial load, and again whenever the signed-in account changes: the local data
-  // is bound to the account (restored or cleared) before it is read.
+  useEffect(() => onAccountChangedInAnotherTab(reloadForNewAccount), [])
+
+  useEffect(() => {
+    if (!unavailable) return
+    resumeLastLocalData().catch((err) => console.error("[DataContext] Failed to open local data:", err))
+  }, [unavailable])
+
+  // Initial load, and again whenever the signed-in account changes: the account's
+  // own local data is opened before it is read.
   useEffect(() => {
     if (!sessionOwner) return
     let cancelled = false

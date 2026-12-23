@@ -1,11 +1,11 @@
-# 2026-12-21: #211 signed-in backups
+# 2026-12-23: #211 local data kept per account
 
-Current Phase: Account backup review, rebased on 5c8d245d.
-Active Story: Block stale reads, keep failed session checks distinct, and serialize account binding with sync writes across tabs using Web Locks.
-Next Recommended Story: Two independent reviews of this head, plus a browser switch and offline smoke test.
-Blockers: Data outside the snapshot still clears on confirmed sign-out or replacement. Review retention before merge. No migration.
-Last Validation: 69 relevant tests passed including cross-account GET and simulated two-tab locking. Lint and both typechecks passed. npm audit blocked by registry DNS.
-Last Updated: 2026-12-21
+Current Phase: PR #211 merged with main; three P1 findings fixed; awaiting two independent reviews and the founder's merge yes.
+Active Story: Each account has its own IndexedDB database; nothing local is deleted on sign-out or switch (founder decision 2026-12-23).
+Next Recommended Story: Two reviews of this head, then founder merge decision (merge ships the live site).
+Blockers: Reviews, founder yes. No server migration.
+Last Validation: 27 storage tests, 3 Chrome two-tab scenarios repeated 4 times, local build, lint and typechecks; check.sh result is on PR #211.
+Last Updated: 2026-12-23
 
 # 2026-12-23: Clear four dependency advisories blocking CI (web)
 

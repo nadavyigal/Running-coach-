@@ -4,6 +4,11 @@ Reusable lessons for Claude Code, Codex, Cursor, and other agents.
 
 ## Active Lessons
 
+### Lesson: Separate Accounts By Database, Not By Clearing A Shared One
+- Trigger: Two accounts use one browser and local data lives in one IndexedDB database.
+- Problem: Clearing on switch deletes data the backup does not hold, and two tabs can clear and restore at the same time and mix accounts. Mocked database tests passed throughout.
+- Future Rule: Give each account its own database, record ownership in an IndexedDB transaction, and keep the database closed until ownership is settled. Test on fake-indexeddb with two module copies as two tabs, then in a real browser.
+
 ### Lesson: Read The Key Prefix Before Blaming A Legacy Supabase Key
 - Trigger: Server routes fail with "Unregistered API key".
 - Problem: The env var's old date suggested a revoked legacy key. Supabase edge logs showed a new-format secret key the project did not recognise. Only the routes on a timer were loud; every route using the same variable was failing.

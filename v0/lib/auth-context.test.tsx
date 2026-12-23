@@ -63,27 +63,20 @@ describe('AuthProvider PostHog identity', () => {
     await waitFor(() => expect(auth?.sessionUnavailable).toBe(false))
   })
 
-  it('keeps the account signed in if the data-loss warning is dismissed', async () => {
+  it('signs out without a data-loss warning, because local data is kept', async () => {
     mocks.getSession.mockResolvedValue({ data: { session: session('current-account') }, error: null })
     mocks.signOut.mockResolvedValue({ error: null })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const confirm = vi.spyOn(window, 'confirm')
     let auth: ReturnType<typeof useAuth> | undefined
-    function Probe() {
-      auth = useAuth()
-      return null
-    }
+    function Probe() { auth = useAuth(); return null }
 
-    try {
-      render(<AuthProvider><Probe /></AuthProvider>)
-      await waitFor(() => expect(auth?.user?.id).toBe('current-account'))
-      await act(async () => { await auth?.signOut() })
+    render(<AuthProvider><Probe /></AuthProvider>)
+    await waitFor(() => expect(auth?.user?.id).toBe('current-account'))
+    await act(async () => { await auth?.signOut() })
 
-      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('wellness check-ins'))
-      expect(mocks.signOut).not.toHaveBeenCalled()
-      expect(auth?.user?.id).toBe('current-account')
-    } finally {
-      confirm.mockRestore()
-    }
+    expect(confirm).not.toHaveBeenCalled()
+    expect(auth?.user).toBeNull()
+    confirm.mockRestore()
   })
 
   it('identifies the user on SIGNED_IN', async () => {

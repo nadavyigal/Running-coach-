@@ -25,6 +25,12 @@ function fakeTable() {
   }
 }
 
+const profileLookup = vi.hoisted(() => vi.fn())
+const adminFrom = (name: string) =>
+  name === 'profiles'
+    ? { select: () => ({ eq: (_column: string, id: string) => ({ maybeSingle: () => profileLookup(id) }) }) }
+    : fakeTable()
+
 const createAdminClientMock = vi.hoisted(() => vi.fn())
 const requireApiUserMock = vi.hoisted(() => vi.fn())
 
@@ -69,7 +75,9 @@ describe('/api/user-memory', () => {
     requireApiUserMock.mockReset()
     signedIn(null)
     createAdminClientMock.mockReset()
-    createAdminClientMock.mockReturnValue({ from: () => fakeTable() })
+    createAdminClientMock.mockReturnValue({ from: adminFrom })
+    profileLookup.mockReset()
+    profileLookup.mockResolvedValue({ data: null, error: null })
   })
 
   it('denies a stale A request after a session switch and returns only B even with A selectors', async () => {
@@ -84,8 +92,20 @@ describe('/api/user-memory', () => {
     const response = await GET(getRequest(USER_B.id, `?deviceId=${authKey(USER_A)}&userId=${USER_A.id}`))
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(await response.json()).toEqual({ snapshot: { privateNote: 'B only' } })
+    expect(await response.json()).toEqual({ snapshot: { privateNote: 'B only' }, profileId: null })
     expect(touchedKeys).toEqual([authKey(USER_B)])
+  })
+
+  it("returns the session account's own profile id, which proves who old local data belongs to", async () => {
+    signedIn(USER_A)
+    profileLookup.mockImplementation(async (id: string) => ({ data: { id: `profile-of-${id}` }, error: null }))
+    expect((await (await GET(getRequest(USER_A.id, `?userId=${USER_B.id}`))).json()).profileId).toBe(`profile-of-${USER_A.id}`)
+  })
+
+  it('fails instead of answering without a profile id when the lookup fails', async () => {
+    signedIn(USER_A)
+    profileLookup.mockResolvedValue({ data: null, error: { message: 'down' } })
+    expect((await GET(getRequest(USER_A.id))).status).toBe(500)
   })
 
   it('A reads and restores its own backup', async () => {

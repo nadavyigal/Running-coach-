@@ -61,14 +61,23 @@ export async function GET(request: Request) {
     .eq('device_id', accountRowKey(session.accountId))
     .maybeSingle()
 
-  if (error) {
-    if (isMissingTableError(error)) {
-      return NextResponse.json({ snapshot: null, disabled: true }, { headers: NO_STORE })
-    }
+  if (error && !isMissingTableError(error)) {
     return NextResponse.json({ error: 'Failed to read backup' }, { status: 500 })
   }
 
-  return NextResponse.json({ snapshot: data?.snapshot ?? null }, { headers: NO_STORE })
+  // Older versions stored only the profile id next to the local data. The browser
+  // needs the session account's own profile id to prove that data is its own.
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('auth_user_id', session.accountId)
+    .maybeSingle()
+  if (profileError) return NextResponse.json({ error: 'Failed to read profile' }, { status: 500 })
+
+  return NextResponse.json(
+    { snapshot: data?.snapshot ?? null, profileId: profile?.id ?? null, ...(error ? { disabled: true } : {}) },
+    { headers: NO_STORE }
+  )
 }
 
 export async function PUT(request: Request) {

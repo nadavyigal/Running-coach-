@@ -40,9 +40,9 @@ export function AuthModal({ open, onOpenChange, defaultTab = 'signup' }: AuthMod
           <DialogDescription>
             Create an account or log in to back up your running data.
             <span className="mt-2 block">
-              Changing accounts clears CoachRunner data from this browser. Signing in to an account with a
-              backup can also replace local data. Wellness check-ins, inactive plans, and chat history
-              are outside the backup and may be lost.
+              Each account keeps its own data on this browser, also after you sign out. Wellness
+              check-ins, inactive plans, and chat history are not in the backup, so they stay on this
+              browser only.
             </span>
           </DialogDescription>
         </DialogHeader>
