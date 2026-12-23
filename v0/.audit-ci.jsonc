@@ -41,6 +41,27 @@
   //   needs the glob 7 API, so the glob 14.0.6 fix cannot be forced there. Dev
   //   only (lint cache cleanup); never ships to Vercel and never globs user input.
   //   Remove when eslint's flat-cache no longer pulls rimraf 3.
+  //
+  // GHSA-r9w7-75q6-r884 (cron-parser <=5.10.0, moderate), added 2026-12-23,
+  //   founder approved: a huge cron expression exhausts memory while it is parsed.
+  //   cron-parser 4.9.0 is pinned by bullmq 5, which is a production dependency,
+  //   but bullmq only parses cron for repeat jobs and job schedulers. The app
+  //   creates neither, and no request input becomes a cron expression. bullmq 5
+  //   calls parseExpression, which cron-parser 5 no longer has, so an override
+  //   would break it. The fix needs bullmq 6 (breaking, and ioredis becomes a
+  //   direct dependency). Reachable if we add a repeat job or scheduler whose
+  //   pattern comes from a user. Remove when the lockfile has cron-parser 5.10.1
+  //   or later. Early bullmq 6 releases still pin an affected one: 6.0.0 pins
+  //   5.6.1, while 6.9.0 pins 5.10.7.
+  //
+  // GHSA-rwwr-mcmf-whxp (plist <5.0.1, high), added 2026-12-23, founder approved:
+  //   a crafted binary plist exhausts memory in parseBinary. The installed plist
+  //   3.1.0 has no binary parser, only XML. It is pulled in only by
+  //   @capacitor/cli 7 and its native-run (devDependency), which run on the
+  //   founder's Mac and never ship to Vercel. plist 5 is ESM-only, and
+  //   @capacitor/cli 9.2.1 (latest) still needs plist ^3.1.0 (checked
+  //   2026-12-23). Reachable only if that changes. Remove when both
+  //   @capacitor/cli and native-run are off plist versions below 5.0.1.
   "high": true,
   "allowlist": [
     "GHSA-82fw-gwwq-j7x9", "GHSA-qxg6-89mg-rqv8",
@@ -66,6 +87,8 @@
     "GHSA-xm6h-2993-3ch9",
     "GHSA-343g-5v7x-x325",
     "GHSA-5qxq-cgm8-6j7r",
-    "GHSA-c6wh-w8c3-cv3g"
+    "GHSA-c6wh-w8c3-cv3g",
+    "GHSA-r9w7-75q6-r884",
+    "GHSA-rwwr-mcmf-whxp"
   ]
 }

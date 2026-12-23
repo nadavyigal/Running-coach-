@@ -7,6 +7,15 @@ Blockers: Data outside the snapshot still clears on confirmed sign-out or replac
 Last Validation: 69 relevant tests passed including cross-account GET and simulated two-tab locking. Lint and both typechecks passed. npm audit blocked by registry DNS.
 Last Updated: 2026-12-21
 
+# 2026-12-23: Clear four dependency advisories blocking CI (web)
+
+Current Phase: Web CI unblock: four newly published npm advisories failed both audit jobs on every PR.
+Active Story: Patch parse5 (jsdom 27.4) and postcss-selector-parser; allowlist cron-parser and plist with dated reasons.
+Next Recommended Story: Rebase or rerun PR #229 once this merges.
+Blockers: Reviews, then founder yes to merge (merge ships the live site).
+Last Validation: 2026-12-23 first commit passed CI; css-tree 3.2.1 follow-up from review: check.sh, CI and re-review results are recorded on PR #230.
+Last Updated: 2026-12-23
+
 # 2026-12-19: scripts/check.sh and REVIEW.md (web)
 
 Current Phase: Agent guardrails Wave 2: one pre-done check command plus review rules in every product repo.
