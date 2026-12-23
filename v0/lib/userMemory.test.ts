@@ -702,6 +702,68 @@ describe('local data and backups per account', () => {
       expect((await tab.db.plans.toArray()).filter((plan) => plan.isActive).map((plan) => plan.title)).toEqual(['newer plan'])
     })
 
+    describe('one browser replaced the workouts of the plan that both have', () => {
+      const EARLIER = '2026-12-02T08:00:00.000Z'
+      const LATER = '2026-12-05T08:00:00.000Z'
+      const MONDAY = '2026-12-07T08:00:00.000Z'
+      const TUESDAY = '2026-12-08T08:00:00.000Z'
+      const plan = () => ({
+        id: 1, userId: 1, title: 'plan', isActive: true, totalWeeks: 1,
+        startDate: new Date(T0), endDate: new Date(LATER), createdAt: new Date(T0), updatedAt: new Date(T0),
+      }) as any
+      const workout = (id: number, distance: number, createdAt: string, extra: Record<string, unknown> = {}) => ({
+        id, planId: 1, week: 1, day: 'Mon', type: 'easy', distance, completed: false,
+        scheduledDate: new Date(MONDAY), createdAt: new Date(createdAt), updatedAt: new Date(createdAt), ...extra,
+      }) as any
+
+      const merge = async (local: any[], incoming: any[], localRuns: any[] = []) => {
+        const api = server()
+        const tab = await openTab()
+        await tab.bindLocalDataToAccount(ACCOUNT_A)
+        await tab.db.users.add(user(1, 'A'))
+        await tab.db.plans.add(plan())
+        await tab.db.workouts.bulkAdd(local)
+        await tab.db.runs.bulkAdd(localRuns)
+        await tab.bindLocalDataToAccount('signed-out')
+        api.backups[ACCOUNT_A] = backup('A', { plan: plan(), workouts: incoming })
+        await tab.bindLocalDataToAccount(ACCOUNT_A)
+        return tab
+      }
+      const distances = async (tab: Tab) =>
+        (await tab.db.workouts.toArray()).map((row) => row.distance).sort((a, b) => a! - b!)
+
+      it('takes the new workouts of the backup instead of adding them to the old ones', async () => {
+        const tab = await merge([workout(1, 5, T0)], [workout(2, 8, LATER)])
+        expect(await distances(tab)).toEqual([8])
+      })
+
+      it('does not bring the old workouts back from an older backup', async () => {
+        const tab = await merge([workout(2, 8, LATER)], [workout(1, 5, T0)])
+        expect(await distances(tab)).toEqual([8])
+      })
+
+      it('keeps a workout that was added by hand in either browser', async () => {
+        const shared = workout(1, 5, T0)
+        const tab = await merge([shared, workout(2, 3, LATER)], [shared, workout(3, 4, EARLIER)])
+        expect(await distances(tab)).toEqual([3, 4, 5])
+      })
+
+      it('keeps a completed old workout and does not plan that day twice', async () => {
+        const done = workout(1, 5, T0, { completed: true, updatedAt: new Date(LATER) })
+        const tab = await merge([done], [
+          workout(2, 8, LATER), workout(3, 9, LATER, { day: 'Tue', scheduledDate: new Date(TUESDAY) }),
+        ])
+        expect(await distances(tab)).toEqual([5, 9])
+      })
+
+      it('a run of a removed workout does not link to the new workout with the same id', async () => {
+        const linked = { ...run(1, 'linked'), workoutId: 1 }
+        const tab = await merge([workout(1, 5, T0)], [workout(1, 8, LATER)], [linked])
+        expect(await distances(tab)).toEqual([8])
+        expect((await tab.db.runs.toArray()).find((row) => row.notes === 'linked')?.workoutId).toBeUndefined()
+      })
+    })
+
     it('an account set up on another browser wins over a blank local user, however new that is', async () => {
       const api = server()
       const tab = await openTab()

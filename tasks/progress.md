@@ -1,6 +1,6 @@
 # 2026-12-23: #211 local data kept per account
 
-Current Phase: PR #211: third review round fixed (late AI plans, duplicate merges, session checks), each with a test that failed first.
+Current Phase: PR #211: fourth review round fixed (a merged backup no longer doubles a plan's workouts), with tests that failed first.
 Active Story: Each account has its own local database; offline starts show it, runs survive a reconnect, and nothing uploads before the backup is merged.
 Next Recommended Story: Two new independent reviews of the final commit, merge if all green, then check the live site.
 Blockers: None known. No server migration.

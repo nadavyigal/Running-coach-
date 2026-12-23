@@ -307,6 +307,27 @@ const sharedName = (row: Row): string | undefined => {
 }
 
 /**
+ * Making a plan new again removes all its workouts and adds others. So if every workout
+ * of one side was created after the oldest of the other side, that side replaced them,
+ * and the other side's older ones must go: together they would double the training.
+ * Completed ones stay as history, and take the place of the new workout of that day.
+ */
+const replacedWorkouts = (local: Row[], backup: Row[]): Set<Row> => {
+  if (!local.length || !backup.length) return new Set()
+  const start = (rows: Row[]) => rows.reduce((min, row) => Math.min(min, time(row.createdAt)), Infinity)
+  const [older, newer] = start(local) < start(backup) ? [local, backup] : [backup, local]
+  const key = (row: Row) => `${row.id} ${time(row.createdAt)}`
+  const shared = new Set(newer.map(key))
+  const replaced = older.filter((row) => time(row.createdAt) < start(newer) && !shared.has(key(row)))
+  const day = (row: Row) => new Date(row.scheduledDate).toDateString()
+  const doneDays = new Set(replaced.filter((row) => row.completed).map(day))
+  return new Set([
+    ...replaced.filter((row) => !row.completed),
+    ...newer.filter((row) => !row.completed && doneDays.has(day(row))),
+  ])
+}
+
+/**
  * Adds a backup to the account's own database, in one transaction. Of the same
  * record, the version changed last stays. If another browser gave the same id to a
  * different record, the local one moves to a new id and keeps its links.
@@ -326,7 +347,8 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
   try {
     return await store.transaction('rw', store.tables, async () => {
       const changed: Array<[table: string, rows: Row[]]> = []
-      const newIds: Array<{ fields: readonly string[]; ids: Map<number, number> }> = []
+      const newIds: Array<{ fields: readonly string[]; ids: Map<number, number | undefined> }> = []
+      let samePlan: number | undefined
 
       for (const table of BACKED_UP) {
         const rows = store.table<Row, number>(table)
@@ -347,12 +369,22 @@ const mergeBackup = async (name: string, snapshot: UserMemorySnapshot): Promise<
           if (sameName && !versions.has(sameName)) versions.set(sameName, row)
         }
 
+        if (table === 'plans' && versions.size) samePlan = incoming.plans[0]?.id
+        const ofPlan = (row: Row) => row.planId === samePlan
+        const removed = table === 'workouts' && samePlan !== undefined
+          ? replacedWorkouts(local.filter(ofPlan), incoming.workouts.filter(ofPlan))
+          : new Set<Row>()
+
         const backupIds = new Set(incoming[table].map((row) => row.id))
         let lastId = [...byId.keys(), ...backupIds].reduce((max, id) => Math.max(max, id ?? 0), 0)
-        const ids = new Map<number, number>()
+        const ids = new Map<number, number | undefined>()
         const moved: Row[] = []
-        const older = new Set<Row>()
+        const older = new Set<Row>(removed)
         for (const row of local) {
+          if (removed.has(row)) {
+            ids.set(row.id, undefined) // runs of it lose the link
+            continue
+          }
           const version = versions.get(row)
           const id = version ? version.id : backupIds.has(row.id) ? (lastId += 1) : row.id
           if (id !== row.id) ids.set(row.id, id)

@@ -132,3 +132,7 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 ### Lesson: One bad optional field must not discard the whole request
 - Trigger: `/api/run-report` coerced `run.id` to a number, but iOS sends a UUID string. Validation failed, and the route swapped the whole run for 0 km and 0 seconds.
 - Future Rule: Test shared API routes with a payload shaped like the iOS request type, and give optional identifiers a safe default instead of failing the request.
+
+### Lesson: Merging two copies must know about replaced child rows
+- Trigger: Making a plan new again deletes its workouts and adds others with new ids. The backup merge kept both sets, so one plan had double the training.
+- Future Rule: When a merge keeps rows that only one side has, first check which writers delete and add rows in bulk, and test the merge after each of them in both directions.
