@@ -5,6 +5,7 @@ import { dbUtils } from '@/lib/dbUtils'
 import { recordRunWithSideEffects } from '@/lib/run-recording'
 import { useRouter } from 'next/navigation'
 import { useToast } from '@/hooks/use-toast'
+import { isRunInProgress } from '@/lib/runInProgress'
 
 vi.mock('@/lib/dbUtils')
 vi.mock('@/lib/run-recording')
@@ -221,6 +222,45 @@ describe('RecordScreen GPS lifecycle', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /resume/i }))
     await waitFor(() => expect(mockGeolocation.watchPosition).toHaveBeenCalledTimes(2))
+  })
+
+  it('holds the account from the start of the run until it is saved, also while paused', async () => {
+    mockPermissions.query.mockResolvedValue({ state: 'granted' })
+    mockGeolocation.watchPosition.mockImplementation((success: any) => {
+      success(makePosition({ latitude: 40.7128, longitude: -74.006, accuracy: 5, timestamp: 1000 }))
+      success(makePosition({ latitude: 40.71285, longitude: -74.006, accuracy: 5, timestamp: 2000 }))
+      return 7
+    })
+    let saved: (value: unknown) => void = () => undefined
+    ;(recordRunWithSideEffects as any).mockReturnValue(new Promise((resolve) => (saved = resolve)))
+    let now = 1_600_000_000_000
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now)
+
+    const view = render(<RecordScreen />)
+    expect(isRunInProgress()).toBe(false)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start Run' })) })
+    await waitFor(() => expect(screen.getByText('0.01')).toBeInTheDocument())
+    expect(isRunInProgress()).toBe(true)
+    now += 2000
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /pause/i })) })
+    expect(isRunInProgress()).toBe(true)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /stop/i })) })
+    await waitFor(() => expect(recordRunWithSideEffects).toHaveBeenCalled())
+    expect(isRunInProgress()).toBe(true)
+    await act(async () => saved({ runId: 1, workoutId: 1, adaptation: { status: 'not_needed' } }))
+    await waitFor(() => expect(isRunInProgress()).toBe(false))
+    nowSpy.mockRestore()
+    view.unmount()
+  })
+
+  it('lets go of the account when the screen closes during a run', async () => {
+    mockPermissions.query.mockResolvedValue({ state: 'granted' })
+    mockGeolocation.watchPosition.mockReturnValue(3)
+    const view = render(<RecordScreen />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start Run' })) })
+    await waitFor(() => expect(mockGeolocation.watchPosition).toHaveBeenCalled())
+    view.unmount()
+    expect(isRunInProgress()).toBe(false)
   })
 
   it('saves a run on Stop when duration and distance are > 0', async () => {

@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/use-toast'
 import { trackAnalyticsEvent } from '@/lib/analytics'
 import { db, type Run, type Workout } from '@/lib/db'
 import { dbUtils } from '@/lib/dbUtils'
+import { captureLocalDataGuard, writeForCurrentLocalData } from '@/lib/userMemory'
 import { ENABLE_AUTO_PAUSE, ENABLE_PACE_CHART } from '@/lib/featureFlags'
 import type { LatLng } from '@/lib/mapConfig'
 import {
@@ -467,6 +468,7 @@ export function RunReportScreen({ runId, onBack }: { runId: number | null; onBac
   const generateNotes = useCallback(async () => {
     if (!runId || !run) return
 
+    const isCurrent = captureLocalDataGuard()
     setIsGenerating(true)
     try {
       void trackAnalyticsEvent('ai_skill_invoked', {
@@ -512,11 +514,13 @@ export function RunReportScreen({ runId, onBack }: { runId: number | null; onBac
 
       const data = (await response.json()) as RunReportPayload
 
-      await dbUtils.updateRun(runId, {
+      // Run ids repeat between accounts: a late report must not land in another account's run.
+      const saved = await writeForCurrentLocalData(isCurrent, () => dbUtils.updateRun(runId, {
         runReport: JSON.stringify(data.report),
         runReportSource: data.source,
         runReportCreatedAt: new Date(),
-      })
+      }))
+      if (!saved) return
 
       if (isRunInsight(data.report)) {
         void trackAnalyticsEvent('ai_insight_created', {

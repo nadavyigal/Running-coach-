@@ -723,6 +723,7 @@ export async function completeOnboardingAtomic(profile: Partial<User>, options?:
           complexityScore: 25,
           complexityLevel: 'basic',
           createdInTimezone: getUserTimezone(),
+          workoutsReplacedAt: nowUTC(),
           updatedAt: nowUTC(),
         } as Partial<Plan>);
 
@@ -1211,6 +1212,7 @@ export async function updatePlanWithAIWorkouts(planId: number, aiPlan: any): Pro
     const normalizedPlanStartDate = Number.isNaN(planStartDate.getTime()) ? nowUTC() : planStartDate;
     normalizedPlanStartDate.setHours(0, 0, 0, 0);
 
+    const workoutsReplacedAt = new Date();
     const workoutsToAdd = aiPlan.workouts
       .filter((aiWorkout: any) => typeof aiWorkout?.week === 'number' && isShortWeekday(aiWorkout?.day))
       .map((aiWorkout: any) => ({
@@ -1242,6 +1244,7 @@ export async function updatePlanWithAIWorkouts(planId: number, aiPlan: any): Pro
       title: aiPlan.title || 'AI-Generated Running Plan',
       description: aiPlan.description || 'Personalized training plan',
       totalWeeks: aiPlan.totalWeeks || 4,
+      workoutsReplacedAt,
       updatedAt: new Date()
     });
 

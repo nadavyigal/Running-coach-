@@ -10,6 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { Star, ThumbsUp, ThumbsDown, MessageSquare, Send, Lightbulb } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 import { planAdaptationEngine } from '@/lib/planAdaptationEngine';
+import { captureLocalDataGuard, getLocalDataOwner } from '@/lib/userMemory';
+import { USER_MEMORY_OWNER_HEADER } from '@/lib/userMemoryOwner';
 
 interface CoachingFeedbackModalProps {
   isOpen: boolean;
@@ -88,6 +90,7 @@ export function CoachingFeedbackModal({
       headers: {
         'Content-Type': 'application/json',
         'x-user-id': String(userId),
+        [USER_MEMORY_OWNER_HEADER]: getLocalDataOwner() ?? '',
       },
       body: JSON.stringify({
         userId,
@@ -113,6 +116,7 @@ export function CoachingFeedbackModal({
   }
 
   const handleQuickFeedback = async (reaction: string) => {
+    const isCurrent = captureLocalDataGuard()
     try {
       setIsSubmitting(true);
       
@@ -142,7 +146,7 @@ export function CoachingFeedbackModal({
         try {
           const adaptationAssessment = await planAdaptationEngine.shouldAdaptPlan(userId);
           
-          if (adaptationAssessment.shouldAdapt && adaptationAssessment.confidence > 70) {
+          if (isCurrent() && adaptationAssessment.shouldAdapt && adaptationAssessment.confidence > 70) {
             console.log('Feedback triggered plan adaptation:', adaptationAssessment.reason);
             
             // Get current active plan
@@ -152,7 +156,8 @@ export function CoachingFeedbackModal({
               // Adapt the plan
               const adaptedPlan = await planAdaptationEngine.adaptExistingPlan(
                 currentPlan.id!,
-                `Feedback-based: ${adaptationAssessment.reason}`
+                `Feedback-based: ${adaptationAssessment.reason}`,
+                isCurrent
               );
 
               await logPlanAdjustment({
@@ -201,6 +206,7 @@ export function CoachingFeedbackModal({
   };
 
   const handleDetailedSubmit = async () => {
+    const isCurrent = captureLocalDataGuard()
     try {
       setIsSubmitting(true);
 
@@ -233,7 +239,7 @@ export function CoachingFeedbackModal({
         try {
           const adaptationAssessment = await planAdaptationEngine.shouldAdaptPlan(userId);
           
-          if (adaptationAssessment.shouldAdapt && adaptationAssessment.confidence > 70) {
+          if (isCurrent() && adaptationAssessment.shouldAdapt && adaptationAssessment.confidence > 70) {
             console.log('Detailed feedback triggered plan adaptation:', adaptationAssessment.reason);
             
             // Get current active plan
@@ -243,7 +249,8 @@ export function CoachingFeedbackModal({
               // Adapt the plan
               const adaptedPlan = await planAdaptationEngine.adaptExistingPlan(
                 currentPlan.id!,
-                `Detailed feedback: ${adaptationAssessment.reason}`
+                `Detailed feedback: ${adaptationAssessment.reason}`,
+                isCurrent
               );
 
               await logPlanAdjustment({

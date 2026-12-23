@@ -4,6 +4,11 @@ Reusable lessons for Claude Code, Codex, Cursor, and other agents.
 
 ## Active Lessons
 
+### Lesson: Separate Accounts By Database, Not By Clearing A Shared One
+- Trigger: Two accounts use one browser and local data lives in one IndexedDB database.
+- Problem: Clearing on switch deletes data the backup does not hold, and two tabs can clear and restore at the same time and mix accounts. Mocked database tests passed throughout.
+- Future Rule: Give each account its own database, record ownership in an IndexedDB transaction, and keep the database closed until ownership is settled. Test on fake-indexeddb with two module copies as two tabs, then in a real browser.
+
 ### Lesson: Read The Key Prefix Before Blaming A Legacy Supabase Key
 - Trigger: Server routes fail with "Unregistered API key".
 - Problem: The env var's old date suggested a revoked legacy key. Supabase edge logs showed a new-format secret key the project did not recognise. Only the routes on a timer were loud; every route using the same variable was failing.
@@ -111,6 +116,27 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 ### Lesson: Verify plan eligibility separately from deployment identity
 - Before a deployment, verify the account/team/project/environment and author mapping, then check current official plan capabilities and permitted use. A technically accepted Hobby build is not evidence of commercial eligibility. Do not upgrade, add paid members, change visibility or widen access to bypass a failure; get a concrete founder decision if the existing plan is unsuitable.
 
+### Lesson: Work that waits on the network must check the account again before it writes
+- Trigger: Per-account local databases (PR #211). A plan generated during an account switch was saved into the next account, and onboarding cleanup could delete the next account's rows.
+- Future Rule: Take `captureLocalDataGuard()` before the wait, and write through `writeForCurrentLocalData`. For localStorage items of an account, use `accountItemKey`, because another tab may have moved the shared key to a different account.
+- Two reviews each found places the previous round had missed. List every file that sends a request and then writes local data by id, and check the whole list once.
+
+### Lesson: Two browsers create the same thing with different ids
+- Trigger: PR #211 matched backup rows by id and creation time. Built-in routes and imported runs are created in each browser, so a merge doubled them.
+- Future Rule: Match such rows by a stable name (`importRequestId`, built-in route name). When a merge gives rows new ids, sync all of them to the cloud again.
+
+### Lesson: "Not confirmed yet" is its own state, not an account change
+- Trigger: PR #211 keyed the whole app on the confirmed session. An offline start opened the data but showed none, and the reconnect remounted the app and stopped a run being recorded.
+- Future Rule: Keep "whose data is on the screen" apart from "may it upload". Confirming the same account must not remount anything, and an account change waits for `isRunInProgress()`. Merge the backup before the first upload, and compare `updatedAt` when merging.
+
 ### Lesson: One bad optional field must not discard the whole request
 - Trigger: `/api/run-report` coerced `run.id` to a number, but iOS sends a UUID string. Validation failed, and the route swapped the whole run for 0 km and 0 seconds.
 - Future Rule: Test shared API routes with a payload shaped like the iOS request type, and give optional identifiers a safe default instead of failing the request.
+
+### Lesson: Merging two copies must know about replaced child rows
+- Trigger: Making a plan new again deletes its workouts and adds others with new ids. The backup merge kept both sets, so one plan had double the training.
+- Future Rule: When a merge keeps rows that only one side has, first check which writers delete and add rows in bulk, record the time on the parent row instead of guessing it from the children, and test two merges in a row in both directions.
+
+### Lesson: A local id is not an identity once rows can move
+- Trigger: A merge gave rows new ids. A third browser still had the old ids, did not recognise the rows, and kept two copies. A link to a row outside the backup reached an unrelated local row.
+- Future Rule: Give a row a key that survives a new id, clear links whose target is missing before a new row can get that id, and test merges with three browsers.

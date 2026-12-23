@@ -1,3 +1,12 @@
+# 2026-12-23: #211 local data kept per account
+
+Current Phase: PR #211: later review rounds fixed (no doubled workouts or runs after merges, no late writes into another account), tests failed first.
+Active Story: Each account has its own local database; offline starts show it, runs survive a reconnect, and nothing uploads before the backup is merged.
+Next Recommended Story: Two new independent reviews of the final commit, merge if all green, then check the live site.
+Blockers: None known. No server migration.
+Last Validation: Chrome account spec with 6 scenarios, scripts/check.sh and review verdicts: results are on the PR.
+Last Updated: 2026-12-23
+
 # 2026-12-23: Run report keeps the run when the id is not a number (web)
 
 Current Phase: Bug fix PR open on fix/run-report-nan, unmerged.
@@ -96,6 +105,15 @@ Next Recommended Story: Founder device pass on build 54, then web #211 review th
 Blockers: Founder yes to merge #215.
 Last Validation: Read-only prod check 2026-12-08: function exists, args match ledger, anon cannot execute.
 Last Updated: 2026-12-08
+
+# 2026-12-07: #211 reworked to the simpler backup rules (founder decision)
+
+Current Phase: API hardening; #211 (cursor/user-memory-account-backup) reworked, origin/main merged in (progress.md conflict only, both entries kept).
+Active Story: Backups only for a signed-in account: GET and PUT need the session and an owner header equal to it (409 otherwise); row key from the session only. Removed: signed-out backups and key, sign-in claim (POST), legacy device-id claim and its proof, upload base and rebind, restoreUserMemory and getDeviceId. migrate-device-data no longer updates old device-id rows. Kept: owner binding, serialized binds with staleness checks, in-flight sync dropped on switch, previous account cleared before a new one is bound, bind retry, startup run sync guard, context reset. Two browsers on one account: last upload wins.
+Next Recommended Story: Founder decision on sign-out for tables the backup does not cover (options A/B/C on the #211 thread, recommendation C); founder yes to merge.
+Blockers: Founder decisions. No migration.
+Last Validation: vitest full suite (10 shards) 1,698 passed, 0 failed, 5 skipped; tsc --noEmit and type-check clean; eslint 0 errors.
+Last Updated: 2026-12-07
 
 # 2026-12-07: Challenges list and join use only the signed-in account (security fix)
 

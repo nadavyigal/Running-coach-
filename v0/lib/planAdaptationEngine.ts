@@ -1,6 +1,7 @@
 import { dbUtils } from '@/lib/dbUtils';
 import { type User, type Plan, type Run, type Goal } from './db';
 import { RecoveryEngine } from './recoveryEngine';
+import { captureLocalDataGuard, writeForCurrentLocalData } from './userMemory';
 
 export interface UserContext {
   goal: 'habit' | 'distance' | 'speed';
@@ -107,9 +108,14 @@ export class PlanAdaptationEngine {
    * 
    * @param planId - ID of the plan to adapt
    * @param adaptationReason - Reason for adaptation
+   * @param isCurrent - False once the local data belongs to another account; the plan is then dropped
    * @returns Promise<Plan> The adapted plan
    */
-	  async adaptExistingPlan(planId: number, adaptationReason: string): Promise<Plan> {
+	  async adaptExistingPlan(
+	    planId: number,
+	    adaptationReason: string,
+	    isCurrent: () => boolean = captureLocalDataGuard()
+	  ): Promise<Plan> {
 	    try {
 	      // Get current plan
 	      const currentPlan = await dbUtils.getPlan(planId);
@@ -174,14 +180,17 @@ export class PlanAdaptationEngine {
         createdInTimezone: currentPlan.createdInTimezone,
       };
 
-      // Deactivate old plan
-      await dbUtils.updatePlan(planId, { isActive: false });
+      let newPlan: Plan | null | undefined
+      const saved = await writeForCurrentLocalData(isCurrent, async () => {
+        // Deactivate old plan
+        await dbUtils.updatePlan(planId, { isActive: false });
 
-      // Create new plan
-      const newPlanId = await dbUtils.createPlan(adaptedPlanData);
-      await dbUtils.updatePlanWithAIWorkouts(newPlanId, plan);
-
-	      const newPlan = await dbUtils.getPlan(newPlanId)
+        // Create new plan
+        const newPlanId = await dbUtils.createPlan(adaptedPlanData);
+        await dbUtils.updatePlanWithAIWorkouts(newPlanId, plan);
+        newPlan = await dbUtils.getPlan(newPlanId)
+      })
+      if (!saved) throw new Error('The account changed before the plan was saved')
 	      if (!newPlan) throw new Error('Failed to load adapted plan')
 	      return newPlan
 

@@ -1,6 +1,7 @@
 import { type Goal, type Plan, type PlanSetupPreferences } from './db'
 import { dbUtils } from './dbUtils'
 import { generatePlan, generateFallbackPlan, type GeneratePlanOptions } from './planGenerator'
+import { captureLocalDataGuard, writeForCurrentLocalData } from './userMemory'
 
 function mapGoalToTargetDistance(goal: Goal): GeneratePlanOptions['targetDistance'] {
   const metric = goal?.specificTarget?.metric?.toLowerCase?.() || ''
@@ -60,6 +61,7 @@ export async function regenerateTrainingPlan(
   goal: Goal,
   options: RegenerateTrainingPlanOptions = {}
 ): Promise<Plan | null> {
+  const isCurrent = captureLocalDataGuard()
   try {
     const user = await dbUtils.getUserById(userId)
     if (!user) {
@@ -110,9 +112,6 @@ export async function regenerateTrainingPlan(
       })
     }
 
-    // Deactivate any existing active plans to avoid multiple actives
-    await dbUtils.deactivateAllUserPlans(userId).catch(() => {})
-
     const effectiveEndDate = raceDate ? new Date(raceDate) : planData.plan.endDate
 
     // Ensure the plan contains a race-day workout (time-trial) when raceDate is set.
@@ -159,28 +158,37 @@ export async function regenerateTrainingPlan(
       ? workouts.filter((w) => (w.scheduledDate ? new Date(w.scheduledDate).getTime() <= raceDate.getTime() : true))
       : workouts
 
-	    const planId = await dbUtils.createPlan({
-	      ...planData.plan,
-	      startDate,
-	      endDate: effectiveEndDate,
-	      totalWeeks: totalWeeks || planData.plan.totalWeeks,
-	      isActive: true,
-	      ...(typeof goal.id === 'number' ? { goalId: goal.id } : {}),
-	    })
+    const saved = await writeForCurrentLocalData(isCurrent, async () => {
+      // Deactivate any existing active plans to avoid multiple actives
+      await dbUtils.deactivateAllUserPlans(userId).catch(() => {})
 
-    for (const workout of finalWorkouts) {
-      await dbUtils.createWorkout({
-        ...workout,
-        planId,
-        scheduledDate: workout.scheduledDate || startDate,
-        completed: false,
+      const planId = await dbUtils.createPlan({
+        ...planData.plan,
+        startDate,
+        endDate: effectiveEndDate,
+        totalWeeks: totalWeeks || planData.plan.totalWeeks,
+        isActive: true,
+        ...(typeof goal.id === 'number' ? { goalId: goal.id } : {}),
       })
-    }
 
-    // Mark goal as primary and link it to the new plan
-    if (goal.id) {
-      await dbUtils.setPrimaryGoal(userId, goal.id)
-      await dbUtils.updateGoal(goal.id, { planId, status: 'active' })
+      for (const workout of finalWorkouts) {
+        await dbUtils.createWorkout({
+          ...workout,
+          planId,
+          scheduledDate: workout.scheduledDate || startDate,
+          completed: false,
+        })
+      }
+
+      // Mark goal as primary and link it to the new plan
+      if (goal.id) {
+        await dbUtils.setPrimaryGoal(userId, goal.id)
+        await dbUtils.updateGoal(goal.id, { planId, status: 'active' })
+      }
+    })
+    if (!saved) {
+      console.warn('[plan-regeneration] The account changed while the plan was generated; plan dropped')
+      return null
     }
 
     return await dbUtils.getActivePlan(userId)

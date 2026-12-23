@@ -38,7 +38,12 @@ export function AuthModal({ open, onOpenChange, defaultTab = 'signup' }: AuthMod
           <BrandLogo className="mx-auto w-40" />
           <DialogTitle>Welcome to CoachRunner</DialogTitle>
           <DialogDescription>
-            Create an account or log in to save your running data and access it from any device.
+            Create an account or log in to back up your running data.
+            <span className="mt-2 block">
+              Each account keeps its own data on this browser, also after you sign out. Wellness
+              check-ins, inactive plans, and chat history are not in the backup, so they stay on this
+              browser only.
+            </span>
           </DialogDescription>
         </DialogHeader>
 

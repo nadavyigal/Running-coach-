@@ -70,7 +70,8 @@ import { useData } from "@/contexts/DataContext";
 import { trackAnalyticsEvent, trackFeatureUsed, trackScreenViewed } from "@/lib/analytics";
 import { getChallengeHistory, getActiveChallenge, type DailyChallengeData } from "@/lib/challengeEngine";
 import { getActiveChallengeTemplates } from "@/lib/challengeTemplates";
-import { DATABASE } from "@/lib/constants";
+import { deleteAllLocalDatabases } from "@/lib/localDatabases";
+import { suspendLocalData } from "@/lib/userMemory";
 import { type Goal, type Run, db } from "@/lib/db";
 import type { ChallengeProgress, ChallengeTemplate } from "@/lib/db";
 import { dbUtils } from "@/lib/dbUtils";
@@ -804,17 +805,16 @@ export function ProfileScreen() {
     })
   }
 
-  const resetAllData = useCallback(() => {
+  const resetAllData = useCallback(async () => {
     trackProfileInteraction('developer_reset_all_data')
-    if (!confirm('Are you sure you want to reset all app data? This cannot be undone.')) return
+    if (!confirm('Are you sure you want to reset all app data? This deletes the data of every account used on this browser and cannot be undone.')) return
 
-    [DATABASE.NAME, 'running-coach-db', 'RunningCoachDB'].forEach((dbName) => {
-      try {
-        indexedDB.deleteDatabase(dbName)
-      } catch {
-        // Best-effort cleanup
-      }
-    })
+    suspendLocalData(null)
+    // Best-effort: another open tab can block a deletion.
+    await Promise.race([
+      deleteAllLocalDatabases().catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ])
     localStorage.clear()
     sessionStorage.clear()
     window.location.reload()

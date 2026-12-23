@@ -48,7 +48,9 @@ export async function GET(request: NextRequest) {
 
   const expiresAt = typeof session.expires_at === 'number' ? session.expires_at : null
   if (expiresAt && expiresAt * 1000 < Date.now()) {
-    return NextResponse.json({ user: null, profileId: null })
+    // Not a sign-out: the middleware removes the cookie of a session that has ended, so
+    // here the token could not be refreshed. The browser keeps its data and asks again.
+    return NextResponse.json({ error: 'The session could not be refreshed' }, { status: 503 })
   }
 
   let profileId: string | null = null

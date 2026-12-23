@@ -4,6 +4,8 @@ import { dbUtils } from "@/lib/dbUtils"
 import { ENABLE_COMPLETION_LOOP } from "@/lib/featureFlags"
 import { generateFallbackPlan, generatePlan } from "@/lib/planGenerator"
 import { endOfDayUTC, startOfDayUTC } from "@/lib/timezone-utils"
+import { captureLocalDataGuard, getLocalDataOwner, writeForCurrentLocalData } from "@/lib/userMemory"
+import { USER_MEMORY_OWNER_HEADER } from "@/lib/userMemoryOwner"
 
 export type RunImportMeta = {
   requestId?: string
@@ -476,8 +478,17 @@ const executePlanAdaptation = async (
   userId: number,
   planId: number,
   run: Run,
-  adaptationReason: AdaptationReason
+  adaptationReason: AdaptationReason,
+  isCurrent: () => boolean
 ): Promise<RunAdaptationResult> => {
+  // The plan takes long to generate. If the account changes meanwhile, nothing is
+  // written: this account keeps its plan, and the next one does not get this plan.
+  const accountChanged: RunAdaptationResult = {
+    status: "failed",
+    reason: adaptationReason,
+    errorMessage: "The account changed before the plan was updated",
+    retryable: false,
+  }
   if (!userId || !planId) {
     return {
       status: "failed",
@@ -529,27 +540,33 @@ const executePlanAdaptation = async (
       })
     }
 
-    await dbUtils.updatePlan(planId, { isActive: false })
+    let nextPlanId = 0
+    const written = await writeForCurrentLocalData(isCurrent, async () => {
+      await dbUtils.updatePlan(planId, { isActive: false })
 
-    const nextPlanId = await dbUtils.createPlan({
-      ...planData.plan,
-      title: `${currentPlan.title} (Adapted)`,
-      description: `${planData.plan.description} Adapted after ${adaptationReason.replace(/_/g, " ")}.`,
-      isActive: true,
-    })
-
-    for (const workout of planData.workouts) {
-      await dbUtils.createWorkout({
-        ...workout,
-        planId: nextPlanId,
+      nextPlanId = await dbUtils.createPlan({
+        ...planData.plan,
+        title: `${currentPlan.title} (Adapted)`,
+        description: `${planData.plan.description} Adapted after ${adaptationReason.replace(/_/g, " ")}.`,
+        isActive: true,
       })
-    }
+
+      for (const workout of planData.workouts) {
+        await dbUtils.createWorkout({
+          ...workout,
+          planId: nextPlanId,
+        })
+      }
+    })
+    if (!written) return accountChanged
 
     await fetch("/api/plan/adjustments", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-user-id": String(userId),
+        // During a run another tab may have changed the session: the server then refuses this.
+        [USER_MEMORY_OWNER_HEADER]: getLocalDataOwner() ?? "",
       },
       body: JSON.stringify({
         userId,
@@ -604,6 +621,7 @@ const executePlanAdaptation = async (
       planId: nextPlanId,
     }
   } catch (error) {
+    if (!isCurrent()) return accountChanged
     console.warn("Failed to trigger plan adaptation", error)
     dispatchWindowEvent("plan-adaptation-failed", {
       userId,
@@ -623,6 +641,7 @@ export async function retryPostRunAdaptation(input: {
   runId: number
   adaptationReason: AdaptationReason
 }): Promise<RunAdaptationResult> {
+  const isCurrent = captureLocalDataGuard()
   const run = await dbUtils.getRunById(input.runId)
   if (!run) {
     return {
@@ -632,7 +651,7 @@ export async function retryPostRunAdaptation(input: {
       retryable: false,
     }
   }
-  return executePlanAdaptation(input.userId, input.planId, run, input.adaptationReason)
+  return executePlanAdaptation(input.userId, input.planId, run, input.adaptationReason, isCurrent)
 }
 
 const resolveRunDate = (run: Run) => normalizeDate(run.completedAt ?? run.createdAt)
@@ -700,6 +719,7 @@ type UpdateGoalsFromRunsInput = {
   contributingRunId?: number
   runs?: Run[]
   source?: "run-save" | "sync"
+  isCurrent: () => boolean
 }
 
 const updateGoalsFromRuns = async ({
@@ -708,6 +728,7 @@ const updateGoalsFromRuns = async ({
   contributingRunId,
   runs,
   source = "run-save",
+  isCurrent,
 }: UpdateGoalsFromRunsInput) => {
   const goals = await dbUtils.getUserGoals(userId, "active")
   if (goals.length === 0) return 0
@@ -717,6 +738,7 @@ const updateGoalsFromRuns = async ({
 
   for (const goal of goals) {
     if (typeof goal.id !== "number") continue
+    const goalId = goal.id
 
     // Fix stale goals with invalid currentValue - set to baseline
     const needsCurrentValueFix =
@@ -725,10 +747,13 @@ const updateGoalsFromRuns = async ({
       goal.currentValue === 0
 
     if (needsCurrentValueFix && typeof goal.baselineValue === "number" && Number.isFinite(goal.baselineValue)) {
-      await dbUtils.updateGoal(goal.id, {
-        currentValue: goal.baselineValue,
-        progressPercentage: 0,
-      })
+      const updated = await writeForCurrentLocalData(isCurrent, () =>
+        dbUtils.updateGoal(goalId, {
+          currentValue: goal.baselineValue,
+          progressPercentage: 0,
+        })
+      )
+      if (!updated) return updatedGoals
       // Update local copy for subsequent calculations
       goal.currentValue = goal.baselineValue
       goal.progressPercentage = 0
@@ -757,16 +782,19 @@ const updateGoalsFromRuns = async ({
 
     if (!shouldRecordGoalProgress(goal, measuredValue, progressPercentage)) continue
 
-    await dbUtils.recordGoalProgress({
-      goalId: goal.id,
-      measurementDate: resolvedMeasurementDate,
-      measuredValue,
-      progressPercentage,
-      contributingActivityId: typeof contributingRunId === "number" ? contributingRunId : null,
-      contributingActivityType: "run",
-      autoRecorded: true,
-      context: { source },
-    })
+    const recorded = await writeForCurrentLocalData(isCurrent, () =>
+      dbUtils.recordGoalProgress({
+        goalId,
+        measurementDate: resolvedMeasurementDate,
+        measuredValue,
+        progressPercentage,
+        contributingActivityId: typeof contributingRunId === "number" ? contributingRunId : null,
+        contributingActivityType: "run",
+        autoRecorded: true,
+        context: { source },
+      })
+    )
+    if (!recorded) return updatedGoals
     updatedGoals += 1
   }
 
@@ -776,6 +804,7 @@ const updateGoalsFromRuns = async ({
 export async function recordRunWithSideEffects(
   input: RecordRunWithSideEffectsInput
 ): Promise<RecordRunWithSideEffectsResult> {
+  const isCurrent = captureLocalDataGuard()
   const distanceKm = normalizeDistanceKm(input.distanceKm)
   const durationSeconds = normalizeDurationSeconds(input.durationSeconds)
   const completedAt = normalizeDate(input.completedAt)
@@ -846,7 +875,11 @@ export async function recordRunWithSideEffects(
     completedAt,
   }
 
-  const runId = await dbUtils.createRun(runData)
+  let runId = 0
+  const saved = await writeForCurrentLocalData(isCurrent, async () => {
+    runId = await dbUtils.createRun(runData)
+  })
+  if (!saved) throw new Error("The account changed before the run was saved")
   void trackAnalyticsEvent("run_saved", {
     run_id: runId,
     distance_km: distanceKm,
@@ -873,7 +906,10 @@ export async function recordRunWithSideEffects(
     updatedAt: new Date(),
   }
 
-  const matchedWorkout = await confirmWorkoutCompletion(runRecord, workoutCandidate)
+  let matchedWorkout: Workout | null = null
+  await writeForCurrentLocalData(isCurrent, async () => {
+    matchedWorkout = await confirmWorkoutCompletion(runRecord, workoutCandidate)
+  })
   const linkedWorkoutId =
     matchedWorkout?.id ?? (typeof resolvedWorkoutId === "number" ? resolvedWorkoutId : undefined)
   let adaptationReason: AdaptationReason | null = null
@@ -887,7 +923,8 @@ export async function recordRunWithSideEffects(
         runRecord.userId,
         matchedWorkout.planId,
         runRecord,
-        adaptationReason
+        adaptationReason,
+        isCurrent
       )
     }
   }
@@ -899,12 +936,13 @@ export async function recordRunWithSideEffects(
         measurementDate: completedAt,
         contributingRunId: runId,
         source: "run-save",
+        isCurrent,
       })
     } catch (error) {
       console.warn("Failed to update goal progress for run", error)
     }
 
-    await trackLocationQualityFromRun(input, completedAt)
+    await writeForCurrentLocalData(isCurrent, () => trackLocationQualityFromRun(input, completedAt))
 
     dispatchWindowEvent("run-saved", {
       userId: input.userId,
@@ -929,11 +967,14 @@ export async function recordRunWithSideEffects(
   }
 }
 
-export async function syncUserRunData(userId: number): Promise<{
+// Capture ownership at the sync entry point, including callers without a cancellation callback.
+export async function syncUserRunData(userId: number, stillRelevant: () => boolean = () => true): Promise<{
   linkedRuns: number
   updatedGoals: number
   updatedWorkouts: number
 }> {
+  const localDataUnchanged = captureLocalDataGuard()
+  const isCurrent = () => stillRelevant() && localDataUnchanged()
   const runs = await dbUtils.getRunsByUser(userId)
   if (runs.length === 0) {
     return { linkedRuns: 0, updatedGoals: 0, updatedWorkouts: 0 }
@@ -950,7 +991,9 @@ export async function syncUserRunData(userId: number): Promise<{
 
   let updatedWorkouts = 0
   for (const workoutId of usedWorkoutIds) {
-    await dbUtils.markWorkoutCompleted(workoutId)
+    if (!isCurrent()) return { linkedRuns: 0, updatedGoals: 0, updatedWorkouts }
+    const applied = await writeForCurrentLocalData(isCurrent, () => dbUtils.markWorkoutCompleted(workoutId))
+    if (!applied) return { linkedRuns: 0, updatedGoals: 0, updatedWorkouts }
     updatedWorkouts += 1
   }
 
@@ -971,9 +1014,15 @@ export async function syncUserRunData(userId: number): Promise<{
     })
 
     if (!candidate?.id) continue
+    if (!isCurrent()) return { linkedRuns, updatedGoals: 0, updatedWorkouts }
 
-    await dbUtils.updateRun(run.id, { workoutId: candidate.id })
-    await dbUtils.markWorkoutCompleted(candidate.id)
+    const runId = run.id
+    const workoutId = candidate.id
+    const applied = await writeForCurrentLocalData(isCurrent, async () => {
+      await dbUtils.updateRun(runId, { workoutId })
+      await dbUtils.markWorkoutCompleted(workoutId)
+    })
+    if (!applied) return { linkedRuns, updatedGoals: 0, updatedWorkouts }
     usedWorkoutIds.add(candidate.id)
     linkedRuns += 1
     updatedWorkouts += 1
@@ -987,12 +1036,14 @@ export async function syncUserRunData(userId: number): Promise<{
       .at(0) ?? new Date()
 
   let updatedGoals = 0
+  if (!isCurrent()) return { linkedRuns, updatedGoals, updatedWorkouts }
   try {
     updatedGoals = await updateGoalsFromRuns({
       userId,
       measurementDate: latestRunDate,
       runs,
       source: "sync",
+      isCurrent,
     })
   } catch (error) {
     console.warn("Failed to sync goal progress", error)

@@ -3,11 +3,15 @@
 	import { useState, useEffect, useRef } from "react"
 	import { flushSync } from "react-dom"
 	import dynamic from 'next/dynamic'
-	import { DATABASE } from '@/lib/constants'
+	import { deleteAllLocalDatabases } from '@/lib/localDatabases'
+	import { suspendLocalData } from '@/lib/userMemory'
 	import { logger } from '@/lib/logger';
 	import { WelcomeModal } from '@/components/auth/welcome-modal';
 	import { SyncService } from '@/lib/sync/sync-service';
 	import { useAuth } from '@/lib/auth-context';
+	import { useData } from '@/contexts/DataContext';
+	import { Button } from '@/components/ui/button';
+	import { isDatabaseSuspended, whenDatabaseReady } from '@/lib/db';
 import { RunRecoveryModal } from '@/components/run-recovery-modal';
 import { HomepageIntro } from '@/components/homepage-intro';
 import { RecordingCheckpointService } from '@/lib/recording-checkpoint';
@@ -254,7 +258,8 @@ export default function RunSmartApp() {
   const dbUtilsRef = useRef<any>(null)
 
   // Get auth context for sync
-  const { user, profileId } = useAuth()
+  const { user, profileId, signOut } = useAuth()
+  const { error: accountDataError } = useData()
 
 
   logger.log('🚀 RunSmartApp component rendering...', { isLoading, isOnboardingComplete })
@@ -289,7 +294,9 @@ export default function RunSmartApp() {
     logger.log('🔍 [INIT] initRef set to true, proceeding with initialization')
 
     // CRITICAL SAFETY: Set a maximum timeout for initialization
-    const safetyTimeout = setTimeout(() => {
+    let cancelled = false
+    let safetyTimeout: ReturnType<typeof setTimeout> | undefined
+    const startSafetyTimeout = () => { safetyTimeout = setTimeout(() => {
       logger.warn('⚠️ SAFETY TIMEOUT: Forcing initialization complete')
       
       // Check localStorage before forcing state
@@ -303,7 +310,7 @@ export default function RunSmartApp() {
       }
       
       setIsLoading(false)
-    }, 3000) // 3 second maximum
+    }, 3000) } // 3 second maximum
 
     // Global error handler
     const handleGlobalError = (event: ErrorEvent) => {
@@ -314,6 +321,7 @@ export default function RunSmartApp() {
     };
 
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      if (isDatabaseSuspended()) return
       logger.error('Unhandled promise rejection:', event.reason);
       setErrorMessage(event.reason?.message || 'Promise rejection occurred');
       setHasError(true);
@@ -332,30 +340,9 @@ export default function RunSmartApp() {
         if (usp.get('reset') === '1') {
           logger.warn('[app:reset] Reset mode enabled via ?reset=1 - clearing all data')
 
-          // Import resetDatabaseInstance to close connection (use .then() since we're not in async function)
-          import('@/lib/db').then((dbModule) => {
-            if (dbModule.resetDatabaseInstance) {
-              dbModule.resetDatabaseInstance()
-              logger.log('[app:reset] ✅ Database connection closed')
-            }
-          }).catch((err) => {
-            logger.warn('[app:reset] Failed to close database connection:', err)
-          })
-
           // Clear localStorage COMPLETELY
           localStorage.clear()
           logger.log('[app:reset] ✅ localStorage cleared')
-
-          // Clear IndexedDB (connection now closed, will succeed)
-          const dbNamesToDelete = [DATABASE.NAME, 'running-coach-db', 'RunningCoachDB']
-          dbNamesToDelete.forEach((dbName) => {
-            try {
-              indexedDB.deleteDatabase(dbName)
-              logger.log(`[app:reset] ✅ Database deletion initiated: ${dbName}`)
-            } catch (error) {
-              logger.warn(`[app:reset] Failed to delete database ${dbName}:`, error)
-            }
-          })
 
           // Set a flag to force onboarding after reset
           sessionStorage.setItem('force-onboarding', 'true')
@@ -364,11 +351,16 @@ export default function RunSmartApp() {
           // Remove ?reset=1 from URL and reload
           window.history.replaceState({}, '', window.location.pathname)
 
-          // Delay reload to ensure database deletion completes
-          setTimeout(() => {
+          // Close the open database, delete every account's, then reload. Another open
+          // tab can block a deletion, so do not wait longer than 3 seconds.
+          suspendLocalData(null)
+          void Promise.race([
+            deleteAllLocalDatabases().catch((err) => logger.warn('[app:reset] Failed to delete databases:', err)),
+            new Promise((resolve) => setTimeout(resolve, 3000)),
+          ]).then(() => {
             logger.log('[app:reset] ✅ Reloading page with clean state...')
             window.location.reload()
-          }, 300)
+          })
           return
         }
 
@@ -520,11 +512,18 @@ export default function RunSmartApp() {
       }
     }
 
-    initializeApp().finally(() => {
-      clearTimeout(safetyTimeout) // Clear safety timeout if init completes normally
+    // Nothing below may touch local data (or create a user) before DataProvider has
+    // opened the account's own database.
+    whenDatabaseReady().then(() => {
+      if (cancelled) return
+      startSafetyTimeout()
+      return initializeApp().finally(() => {
+        clearTimeout(safetyTimeout) // Clear safety timeout if init completes normally
+      })
     })
 
     return () => {
+      cancelled = true
       clearTimeout(safetyTimeout)
       window.removeEventListener('error', handleGlobalError);
       window.removeEventListener('unhandledrejection', handleUnhandledRejection);
@@ -540,10 +539,14 @@ export default function RunSmartApp() {
 
     logger.log('[Sync] Starting auto-sync for authenticated user')
     const syncService = SyncService.getInstance()
-    syncService.startAutoSync()
+    let stopped = false
+    whenDatabaseReady().then(() => {
+      if (!stopped) syncService.startAutoSync()
+    })
 
     // Cleanup: Stop auto-sync when component unmounts or user signs out
     return () => {
+      stopped = true
       logger.log('[Sync] Stopping auto-sync')
       syncService.stopAutoSync()
     }
@@ -708,7 +711,12 @@ export default function RunSmartApp() {
         <div className="text-center">
           <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading CoachRunner...</p>
-          <p className="mt-2 text-sm text-gray-500">This may take a few seconds</p>
+          <p className="mt-2 text-sm text-gray-500">{accountDataError ?? 'This may take a few seconds'}</p>
+          {accountDataError && user && (
+            <Button variant="outline" className="mt-4" onClick={() => { signOut().catch(() => undefined) }}>
+              Sign out
+            </Button>
+          )}
         </div>
       </div>
     )
