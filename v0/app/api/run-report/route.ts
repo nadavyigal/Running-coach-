@@ -134,7 +134,9 @@ const RunReportRequestSchema = z
   .object({
     run: z
       .object({
-        id: z.coerce.number().int().positive().optional(),
+        // iOS sends a UUID or provider id string. Treat an id that is not a positive
+        // integer as absent, so it never discards the run's distance and duration.
+        id: z.coerce.number().int().positive().optional().catch(undefined),
         type: z.string().optional(),
         distanceKm: z.coerce.number().min(0),
         durationSeconds: z.coerce.number().min(0),

@@ -110,3 +110,7 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 
 ### Lesson: Verify plan eligibility separately from deployment identity
 - Before a deployment, verify the account/team/project/environment and author mapping, then check current official plan capabilities and permitted use. A technically accepted Hobby build is not evidence of commercial eligibility. Do not upgrade, add paid members, change visibility or widen access to bypass a failure; get a concrete founder decision if the existing plan is unsuitable.
+
+### Lesson: One bad optional field must not discard the whole request
+- Trigger: `/api/run-report` coerced `run.id` to a number, but iOS sends a UUID string. Validation failed, and the route swapped the whole run for 0 km and 0 seconds.
+- Future Rule: Test shared API routes with a payload shaped like the iOS request type, and give optional identifiers a safe default instead of failing the request.

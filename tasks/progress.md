@@ -1,3 +1,12 @@
+# 2026-12-23: Run report keeps the run when the id is not a number (web)
+
+Current Phase: Bug fix PR open on fix/run-report-nan, unmerged.
+Active Story: iOS sends run.id as a UUID string; the route now treats a non-numeric id as absent and keeps the run data.
+Next Recommended Story: After deploy and OpenAI credits, confirm a real iOS run report has no "Invalid payload" warning.
+Blockers: One AI review, then founder yes to merge (merge ships the live site).
+Last Validation: 2026-12-23 scripts/check.sh green in 283s: Vitest 1692 passed, 5 skipped.
+Last Updated: 2026-12-23
+
 # 2026-12-23: Clear four dependency advisories blocking CI (web)
 
 Current Phase: Web CI unblock: four newly published npm advisories failed both audit jobs on every PR.
