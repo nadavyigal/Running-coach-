@@ -119,3 +119,7 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 ### Lesson: Work that waits on the network must check the account again before it writes
 - Trigger: Per-account local databases (PR #211). A plan generated during an account switch was saved into the next account, and onboarding cleanup could delete the next account's rows.
 - Future Rule: Take `captureLocalDataGuard()` before the wait, and write through `writeForCurrentLocalData`. For localStorage items of an account, use `accountItemKey`, because another tab may have moved the shared key to a different account.
+
+### Lesson: One bad optional field must not discard the whole request
+- Trigger: `/api/run-report` coerced `run.id` to a number, but iOS sends a UUID string. Validation failed, and the route swapped the whole run for 0 km and 0 seconds.
+- Future Rule: Test shared API routes with a payload shaped like the iOS request type, and give optional identifiers a safe default instead of failing the request.
