@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
+import { coachInviteLink } from './coach-invite-link'
 
 /** App Store listing shared by the iOS invite links. */
-export const COACH_INVITE_APP_STORE_URL = 'https://apps.apple.com/app/id6768297840'
+export const COACH_INVITE_APP_STORE_ID = '6768297840'
+export const COACH_INVITE_APP_STORE_URL = `https://apps.apple.com/app/id${COACH_INVITE_APP_STORE_ID}`
 
 /**
  * Same 6-character alphabet the iOS app accepts
@@ -16,11 +18,11 @@ const BRAND = 'CoachRunner'
 export const COACH_INVITE_TITLE = 'המאמן שלך הזמין אותך ל-CoachRunner'
 
 export function coachInviteDescription(code: string | null): string {
-  const steps = 'Profile → ⚙ (settings) → Join a coach'
+  const steps = 'במסך הראשון לוחצים על Join a coach'
   if (code) {
-    return `קוד ההזמנה: ${code}. התקינו את CoachRunner, ואז ${steps}. Your coach invited you to CoachRunner.`
+    return `קוד ההזמנה: ${code}. מתקינים את CoachRunner, ו${steps}. Your coach invited you to CoachRunner.`
   }
-  return `בקשו מהמאמן קוד הזמנה. התקינו את CoachRunner, ואז ${steps}. Your coach invited you to CoachRunner.`
+  return `בקשו מהמאמן קוד הזמנה. מתקינים את CoachRunner, ו${steps}. Your coach invited you to CoachRunner.`
 }
 
 /** Returns the uppercase code, or null when the segment is missing or not a real invite code. */
@@ -63,6 +65,12 @@ export function coachInviteMetadata(code: string | null): Metadata {
     description,
     robots: { index: false, follow: false },
     alternates: { canonical: path },
+    // Safari's own banner. With the app installed it says "Open" and hands the app this
+    // link, which opens Join a coach with the code filled in. Otherwise it says "View".
+    itunes: {
+      appId: COACH_INVITE_APP_STORE_ID,
+      ...(code ? { appArgument: coachInviteLink(code) } : {}),
+    },
     openGraph: {
       title: COACH_INVITE_TITLE,
       description,

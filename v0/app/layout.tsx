@@ -82,12 +82,13 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   const pathname = usePathname()
-  const isCoachInvite = pathname === '/join' || pathname.startsWith('/join/')
+  // The human-coach pages: Hebrew first, own metadata, and no app data layer to wait for.
+  const isCoachPage = pathname === '/join' || pathname.startsWith('/join/') || pathname === '/coach'
 
   return (
-    <html lang={isCoachInvite ? 'he' : 'en'}>
+    <html lang={isCoachPage ? 'he' : 'en'}>
       <head>
-        {isCoachInvite ? null : (
+        {isCoachPage ? null : (
           <>
             <title>{defaultTitle}</title>
             <meta name="description" content={defaultDescription} />
@@ -134,7 +135,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://us.i.posthog.com" crossOrigin="" />
         <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
         <link rel="preconnect" href="https://www.googletagmanager.com" crossOrigin="" />
-        {isCoachInvite ? null : (
+        {isCoachPage ? null : (
           <script
             id="schema-org"
             type="application/ld+json"
@@ -143,7 +144,7 @@ export default function RootLayout({
         )}
       </head>
       <body>
-        {isCoachInvite ? (
+        {isCoachPage ? (
           children
         ) : (
           <>
