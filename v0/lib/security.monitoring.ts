@@ -1,3 +1,5 @@
+import { sendMonitoringPayload } from './monitoring-transport';
+
 export interface SecurityEvent {
   type: string;
   severity: 'low' | 'warning' | 'critical';
@@ -426,15 +428,7 @@ export class SecurityMonitor {
   // Send security alert to monitoring service
   private async sendSecurityAlert(alert: SecurityAlert) {
     if (process.env.NODE_ENV === 'production') {
-      try {
-        await fetch('/api/security/alert', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(alert),
-        });
-      } catch (error) {
-        console.error('Failed to send security alert:', error);
-      }
+      await sendMonitoringPayload('/api/security/alert', alert, 'Failed to send security alert:');
     }
   }
 
@@ -447,17 +441,7 @@ export class SecurityMonitor {
     }
 
     // Send to security monitoring service in production
-    try {
-      fetch('/api/security/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(event),
-      }).catch(error => {
-        console.error('Failed to report security event:', error);
-      });
-    } catch (error) {
-      console.error('Failed to report security event:', error);
-    }
+    void sendMonitoringPayload('/api/security/event', event, 'Failed to report security event:');
   }
 
   // Get security metrics

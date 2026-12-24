@@ -1,3 +1,5 @@
+import { sendMonitoringPayload } from './monitoring-transport';
+
 export interface PerformanceMetrics {
   pageLoadTime: number;
   memoryUsage: number;
@@ -325,20 +327,11 @@ export class PerformanceMonitor {
     
     // In production, send to monitoring service
     if (process.env.NODE_ENV === 'production') {
-      this.sendAlert(alert);
-    }
-  }
-
-  // Send alert to monitoring service
-  private async sendAlert(alert: PerformanceAlert) {
-    try {
-      await fetch('/api/monitoring/performance-alert', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(alert),
-      });
-    } catch (error) {
-      console.error('Failed to send performance alert:', error);
+      void sendMonitoringPayload(
+        '/api/monitoring/performance-alert',
+        alert,
+        'Failed to send performance alert:'
+      );
     }
   }
 
@@ -351,22 +344,11 @@ export class PerformanceMonitor {
     }
 
     // In production, send to monitoring service
-    try {
-      fetch('/api/monitoring/metrics', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          value,
-          tags,
-          timestamp: new Date().toISOString(),
-        }),
-      }).catch(error => {
-        console.error('Failed to report metric:', error);
-      });
-    } catch (error) {
-      console.error('Failed to report metric:', error);
-    }
+    void sendMonitoringPayload(
+      '/api/monitoring/metrics',
+      { name, value, tags, timestamp: new Date().toISOString() },
+      'Failed to report metric:'
+    );
   }
 
   // Get current metrics
