@@ -2,6 +2,8 @@
 
 > Coding agents working on RunSmart should simulate a small, disciplined product team. This file defines the virtual roles, their responsibilities, when to activate them, and what output is expected from each.
 
+> These are roles you play inside one session, not separate agents. Since 2026-12-22 only Architect, QA / TDD and iOS Expert have an agent file in `.claude/agents/`. Director, Product Manager and Scrum Master work is done in the session with `planning-protocol.md`. For Code Reviewer, use the global `code-reviewer` agent with `REVIEW.md` and `review-checklist.md`.
+
 ---
 
 ## Role Overview

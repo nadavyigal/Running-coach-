@@ -25,6 +25,15 @@ Blockers: Reviews, then founder yes to merge (merge ships the live site).
 Last Validation: 2026-12-23 first commit passed CI; css-tree 3.2.1 follow-up from review: check.sh, CI and re-review results are recorded on PR #230.
 Last Updated: 2026-12-23
 
+# 2026-12-22: Retire four duplicate agents (web)
+
+Current Phase: Agent setup cleanup (B2 of the second brain plan); PR open, unmerged.
+Active Story: Remove Director, Product Manager, Scrum Master and the repo copy of Code Reviewer; keep their rules in docs/agent-os.
+Next Recommended Story: Wave 3 of the guardrails plan, after the 2026-12-24 checks.
+Blockers: Founder yes to merge (merge ships the live site; docs and agent files only).
+Last Validation: No app code changed; no remaining link to the removed files.
+Last Updated: 2026-12-22
+
 # 2026-12-19: scripts/check.sh and REVIEW.md (web)
 
 Current Phase: Agent guardrails Wave 2: one pre-done check command plus review rules in every product repo.

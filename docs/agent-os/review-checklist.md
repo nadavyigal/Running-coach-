@@ -29,6 +29,8 @@
 - [ ] **No new `console.log`** in production code paths (warn/error acceptable if intentional)
 - [ ] **No hardcoded values** — no API keys, static URLs, or env-specific strings outside `.env` files
 - [ ] **No `any` without justification** — any new `any` types have a comment explaining why
+- [ ] **Supabase `.single()`** is used only where a row must exist; otherwise `.maybeSingle()` (avoids the 406 error)
+- [ ] **Dexie version bumped** when a field is added in `v0/lib/db.ts`
 - [ ] **No TODO/FIXME left** — unless documented as intentional tech debt in a follow-up story
 
 ---
