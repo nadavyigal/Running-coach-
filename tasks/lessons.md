@@ -114,3 +114,7 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 ### Lesson: One bad optional field must not discard the whole request
 - Trigger: `/api/run-report` coerced `run.id` to a number, but iOS sends a UUID string. Validation failed, and the route swapped the whole run for 0 km and 0 seconds.
 - Future Rule: Test shared API routes with a payload shaped like the iOS request type, and give optional identifiers a safe default instead of failing the request.
+
+### Lesson: z.coerce.number() reads null as 0
+- Trigger: `/api/run-report` accepted `distanceKm: null` as a real 0 km run, and sent null Garmin values to the AI as 0, while null text fields rejected the whole request.
+- Future Rule: In API schemas, treat JSON null as absent before coercing. For optional data use `v0/lib/parse-dropping-invalid.ts`, which drops only the bad fields and returns their names for the log.

@@ -15,6 +15,7 @@ import { hasInjurySignal } from '@/lib/ai/safety'
 import { resolveAthleteLanguage } from '@/lib/ai/language'
 import { buildRunReportSystemPrompt } from '@/lib/ai/run-report-prompt'
 import { InsightSchema, type RunInsight } from '@/lib/ai/run-report-schema'
+import { parseDroppingInvalid } from '@/lib/parse-dropping-invalid'
 
 const RUN_TYPES = ['easy', 'tempo', 'intervals', 'long', 'time-trial', 'hill', 'other'] as const
 type RunType = (typeof RUN_TYPES)[number]
@@ -138,8 +139,10 @@ const RunReportRequestSchema = z
         // integer as absent, so it never discards the run's distance and duration.
         id: z.coerce.number().int().positive().optional().catch(undefined),
         type: z.string().optional(),
-        distanceKm: z.coerce.number().min(0),
-        durationSeconds: z.coerce.number().min(0),
+        // Optional so a bad value drops only itself. The handler checks both
+        // before calling the AI.
+        distanceKm: z.coerce.number().min(0).optional(),
+        durationSeconds: z.coerce.number().min(0).optional(),
         avgPaceSecondsPerKm: z.coerce.number().min(0).optional(),
         completedAt: z.union([z.string(), z.date()]).optional(),
         notes: z.string().optional(),
@@ -147,7 +150,8 @@ const RunReportRequestSchema = z
         calories: z.coerce.number().min(0).optional(),
         gpsAccuracyData: z.string().optional(),
       })
-      .passthrough(),
+      .passthrough()
+      .prefault({}),
     gps: z
       .object({
         points: z.coerce.number().int().min(0).optional(),
@@ -497,12 +501,12 @@ function normalizeInput(input: z.infer<typeof RunReportRequestSchema>): Normaliz
     typeof input.garminTelemetry?.durationSec === 'number' && Number.isFinite(input.garminTelemetry.durationSec)
       ? input.garminTelemetry.durationSec
       : null
-  const distanceKm = Number.isFinite(input.run.distanceKm)
+  const distanceKm = typeof input.run.distanceKm === 'number'
     ? Math.max(0, input.run.distanceKm)
     : telemetryDistance != null
       ? Math.max(0, telemetryDistance)
       : 0
-  const durationSeconds = Number.isFinite(input.run.durationSeconds)
+  const durationSeconds = typeof input.run.durationSeconds === 'number'
     ? Math.max(0, input.run.durationSeconds)
     : telemetryDuration != null
       ? Math.max(0, telemetryDuration)
@@ -722,8 +726,16 @@ function buildSkillInput(
   }
 }
 
+function getMissingRunFields(input: NormalizedRunReportInput): string[] {
+  return [
+    ...(input.distanceKm > 0 ? [] : ['run.distanceKm']),
+    ...(input.durationSeconds > 0 ? [] : ['run.durationSeconds']),
+  ]
+}
+
 function buildFallbackInsight(input: NormalizedRunReportInput): RunInsight {
   const summary: string[] = []
+  const isIncomplete = getMissingRunFields(input).length > 0
   if (input.distanceKm > 0 && input.durationSeconds > 0) {
     const paceText =
       input.avgPaceSecondsPerKm > 0 ? ` (${formatPace(input.avgPaceSecondsPerKm)}/km)` : ''
@@ -736,7 +748,8 @@ function buildFallbackInsight(input: NormalizedRunReportInput): RunInsight {
     summary.push('Run logged.')
   }
 
-  if (input.distanceKm >= 7) summary.push('Solid aerobic volume for today.')
+  if (isIncomplete) summary.push('The distance or duration is missing, so this run cannot be analysed.')
+  else if (input.distanceKm >= 7) summary.push('Solid aerobic volume for today.')
   else if (input.distanceKm >= 3) summary.push('Nice consistency-building run.')
   else summary.push('Short run still counts for habit building.')
 
@@ -773,6 +786,13 @@ function buildFallbackInsight(input: NormalizedRunReportInput): RunInsight {
   const paceConsistencyForFallback = fallbackPaceStats ? classifyPaceConsistency(fallbackPaceStats) : 'consistent'
 
   const safetyFlags: RunInsight['safetyFlags'] = []
+  if (isIncomplete) {
+    safetyFlags.push({
+      code: 'missing_data',
+      severity: 'low',
+      message: 'Distance or duration is missing; this report is general guidance only.',
+    })
+  }
   if (!input.heartRateBpm) {
     safetyFlags.push({
       code: 'missing_data',
@@ -905,7 +925,8 @@ function buildFallbackInsight(input: NormalizedRunReportInput): RunInsight {
     },
     nextSessionNudge,
     ...(safetyFlags.length ? { safetyFlags } : {}),
-    coachScore,
+    // No score for a run we cannot see.
+    ...(isIncomplete ? {} : { coachScore }),
     detailedRecovery,
     structuredNextWorkout,
   }
@@ -993,21 +1014,12 @@ const handler = async (req: ApiRequest) => {
     logger.warn('[run-report] Failed to parse request body; using fallback.', error)
   }
 
-  const parsed = RunReportRequestSchema.safeParse(rawBody)
-  if (!parsed.success) {
-    logger.warn('[run-report] Invalid payload; using fallback.', parsed.error.flatten())
+  const { data, dropped } = parseDroppingInvalid(RunReportRequestSchema, rawBody)
+  if (dropped.length > 0) {
+    logger.warn('[run-report] Dropped invalid fields; keeping the rest.', { fields: dropped })
   }
 
-  const normalized = normalizeInput(
-    parsed.success
-      ? parsed.data
-      : {
-          run: {
-            distanceKm: 0,
-            durationSeconds: 0,
-          },
-        }
-  )
+  const normalized = normalizeInput(data)
 
   const gpsQualityEnabled = ENABLE_AUTO_PAUSE
   const paceChartEnabled = ENABLE_PACE_CHART
@@ -1034,6 +1046,18 @@ const handler = async (req: ApiRequest) => {
   const paceConsistency = paceStats ? classifyPaceConsistency(paceStats) : undefined
   const skillInput = buildSkillInput(normalized, gpsQuality, paceStats)
   const fallbackInsight = buildFallbackInsight(normalized)
+
+  // An AI report about a 0 km or 0 second run would read as real. Return the
+  // fallback, which says what is missing and keeps the injury flag.
+  const missingRunFields = getMissingRunFields(normalized)
+  if (missingRunFields.length > 0) {
+    logger.warn('[run-report] No usable distance or duration; skipping AI.', { fields: missingRunFields })
+    return NextResponse.json({
+      report: gpsQuality ? { ...fallbackInsight, gpsQuality } : fallbackInsight,
+      source: 'fallback' as const,
+    })
+  }
+
   // Explicit request field only; default English. Accept-Language is not read.
   const language = resolveAthleteLanguage(
     rawBody && typeof rawBody === 'object' ? (rawBody as Record<string, unknown>).language : undefined
