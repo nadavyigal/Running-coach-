@@ -74,7 +74,7 @@ step "Unit tests (vitest, the same 10 shards as CI, $jobs at a time)"
 seq 1 10 | xargs -P "$jobs" -I{} bash -c 'run_shard "$1"' _ {} || failed=1
 
 # A shard that never reported its tests is a failure, not a pass.
-reported=$(grep -lE 'Test Files .*passed' "$logs"/vitest-*.log | wc -l | tr -d ' ')
+reported=$({ grep -lE 'Test Files .*passed' "$logs"/vitest-*.log || true; } | wc -l | tr -d ' ')
 if [ "$reported" -ne 10 ]; then
   echo "Only $reported of 10 shards reported passed tests." >&2
   failed=1

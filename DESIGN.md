@@ -34,11 +34,11 @@ typography:
     fontWeight: 600
     letterSpacing: "0.08em"
 rounded:
-  sm: "0.6rem"
-  base: "0.85rem"
-  md: "1rem"
-  lg: "1.6rem"
-  xl: "2.2rem"
+  athletic-sm: "0.6rem"
+  lg: "0.85rem"
+  athletic-md: "1rem"
+  athletic-lg: "1.6rem"
+  athletic-xl: "2.2rem"
 spacing:
   xs: "0.25rem"
   sm: "0.5rem"
@@ -53,7 +53,7 @@ components:
     padding: "8px 16px"
   card:
     backgroundColor: "{colors.card}"
-    rounded: "{rounded.base}"
+    rounded: "{rounded.lg}"
 ---
 
 # Design System: CoachRunner web
@@ -66,7 +66,7 @@ A warm, light screen with one strong color and large, readable numbers. It shoul
 
 ## Colors
 
-- **CoachRunner pink** (`--primary`, brand value `#E03068`): the start button, the selected tab, progress. It measures about 4.4:1 against white, so use it for fills, icons and text of 18 px bold or larger, not for small text.
+- **CoachRunner pink** (`--primary`, brand value `#E03068`): the start button, the selected tab, progress. It measures about 4.4:1 against white, so use it for fills, icons and text of 19 px bold or larger, not for small text. The default button still puts smaller white text on pink; do not copy that into new pieces.
 - **Warm paper** (`--background`, `--card`): the canvas. Tinted, never pure white or black.
 - **Ink** (`--foreground`): titles, numbers, body. `--muted-foreground` for help text; nothing lighter for words.
 - **Status**: `--success`, `--warning`, `--error`, `--info`. Always with a word or an icon. Easy and recovery days are not warnings.

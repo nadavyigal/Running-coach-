@@ -17,4 +17,4 @@ This repo is public. Never write a weakness, a secret, a runner's data or an unr
 11. **Fail closed.** If a permission check errors, the answer is no, with a plain message and no internal detail.
 12. **Fewer parts.** No new dependency without the founder's yes. `scripts/check.sh` runs the dependency audit; do not silence a finding without a reason in the PR.
 
-**Before a PR:** can a signed-out person, or another runner, reach this? Does anything new hold location or health data, and who can read it? If the answer is unclear, use two AI reviews (`REVIEW.md`).
+**Before a PR:** can a signed-out person, or another runner, reach this? Does anything new hold location or health data, and who can read it? If the answer is unclear, use two AI reviews from different models.
