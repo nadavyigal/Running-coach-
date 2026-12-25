@@ -11,6 +11,11 @@ This repo uses a thin Agent OS. Do not load every OS file. Read this file first,
 - Preserve app behavior unless the requested task explicitly changes it.
 - Verify before saying done. Record what passed, failed, or was not run.
 
+## Before you change something a user can see
+- Read `PRODUCT.md` (who it is for, what it may promise) and `DESIGN.md` (colors, type, components).
+- Data, sign-in, payments, uploads or AI input: read `docs/security-principles.md`.
+- Before you commit, run the `verify` skill (`.agents/skills/verify/SKILL.md`): it runs the app and tries to break the change.
+
 ## Workflow Route
 - Planning: read `tasks/lessons.md`, `.agent-os/workflows/feature-planning.md`, `docs/product/current-product-state.md`, and relevant templates.
 - Implementation: read `tasks/lessons.md`, `tasks/todo.md`, `.agent-os/workflows/story-implementation.md`, approved spec/story, and relevant code.
