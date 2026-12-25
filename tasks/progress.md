@@ -1,10 +1,10 @@
 # 2026-12-25: verify skill (run the app before committing)
 
 Current Phase: Agent setup: a verify skill that runs the app, then short product, design and security docs.
-Active Story: 127 unused generic skill files removed; scripts/check.sh runs three test groups at a time.
-Next Recommended Story: On 3 January, look at how often the verify skill caught something before a commit.
+Active Story: Review findings on the verify skill and docs are fixed and pushed; the recheck is still to do.
+Next Recommended Story: Recheck the new head with two different models, then mark the PR ready.
 Blockers: Two AI reviews, then founder merge (agent-policy change).
-Last Validation: 2026-12-25 scripts/check.sh green twice (157s and 144s, was 284s on 23 December), 1713 tests passed.
+Last Validation: 2026-12-25 scripts/check.sh passed in 226s on a busy Mac, before a one-line fix to its failure summary.
 Last Updated: 2026-12-25
 
 # 2026-12-23: Run report drops only invalid optional data (web)
