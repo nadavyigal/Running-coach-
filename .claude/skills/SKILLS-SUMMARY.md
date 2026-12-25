@@ -1,6 +1,6 @@
 # RunSmart Skills Installation Summary
 
-**Last Updated:** 2026-06-20
+**Last Updated:** 2026-12-25
 **Opus 4.6 Agent Teams:** Enabled
 
 ---
@@ -11,7 +11,6 @@
 |----------|-------|----------|
 | Running Coach (Domain) | 12 | `.claude/skills/running-coach-*` and siblings |
 | Agent Swarm & Operations | 7 | `.claude/skills/swarm-*`, `dev-swarm`, `ops-*`, `growth-*`, `pwa-*`, `community-*` |
-| Solo Founder Toolkit | 3 | `.claude/skills/solo-founder/` |
 
 > **2026-06-20 cleanup:** The imported **Marketing (25)**, **Creative (16)**, and **Product (7)** packs were removed from `.claude/skills/` — they duplicated capabilities available elsewhere and were flagged by SkillSpector (scores 80/100/100). See "Where those capabilities live now" below. The **same three packs were also removed from `.codex/skills/` and `.cursor/skills/`** so Codex and Cursor behave identically to Claude Code; those mirrors otherwise remain for running-domain and dev skills (and `solo-founder/`).
 
@@ -70,19 +69,6 @@ multi-agent workflows. Enabled via `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`.
 
 ---
 
-## Solo Founder Toolkit (3)
-**Purpose:** Rapid decision-making and validation for solo founders
-
-**Skills:**
-- solo-decision-framework
-- solo-founder-anti-patterns
-- solo-landing-page (6 Conversion Pillars)
-
-**Source:** https://github.com/ericvtheg/solo-founder-toolkit
-**SkillSpector:** 45/100 (CAUTION — mostly LOW findings + supply-chain links; retained, review before heavy use)
-
----
-
 ## Swarm Patterns Quick Reference
 
 ### When to Use Agent Teams vs Single Session
@@ -126,7 +112,6 @@ multi-agent workflows. Enabled via `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`.
 
 1. **Running Coach (Custom):** Project-specific domain skills
 2. **Swarm & Ops (Custom):** Opus agent team patterns
-3. **Solo Founder:** ericvtheg/solo-founder-toolkit
 
 Marketing / Product / Creative packs removed 2026-06-20 — see "Where those capabilities live now".
 
@@ -134,6 +119,7 @@ Marketing / Product / Creative packs removed 2026-06-20 — see "Where those cap
 
 ## Version History
 
+- **v4.1** (2026-12-25): Generic `development`, `solo-founder`, `devops` and `analytics` folders taken out of `.claude/skills/`. Claude Code never loaded them. The `.codex/` and `.cursor/` copies stay.
 - **v4.0** (2026-06-20): Removed imported Marketing/Creative/Product packs from `.claude/`, `.codex/`, and `.cursor/` (redundant + SkillSpector-flagged); capabilities relocated to Agentic OS skills + official plugins. Solo-founder trimmed to 3.
 - **v3.0** (2026-02-08): Added 7 swarm/ops skills, enabled Agent Teams.
 - **v2.0** (2026-01-29): Major expansion.

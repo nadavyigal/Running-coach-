@@ -1,3 +1,12 @@
+# 2026-12-25: verify skill (run the app before committing)
+
+Current Phase: Agent setup: a verify skill that runs the app, then short product, design and security docs.
+Active Story: Review findings fixed, including a port check in the verify command; review results are in the PR comment.
+Next Recommended Story: After merge, use the verify skill on the next visible change.
+Blockers: Founder merge (agent-policy change).
+Last Validation: 2026-12-25 scripts/check.sh: 1713 passed in 202s. Later edits are docs only; verify command starts and stops as written.
+Last Updated: 2026-12-25
+
 # 2026-12-23: Run report drops only invalid optional data (web)
 
 Current Phase: Bug fix PR #233 open and unmerged; independent AI review approved after one fix.

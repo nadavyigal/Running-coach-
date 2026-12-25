@@ -40,5 +40,5 @@ Once installed, these skills will help with:
 - CI/CD pipeline setup
 
 ## Installation
-Many DevOps agents are already available in `.claude/skills/development/`.
+Many DevOps agents are already available in `.cursor/skills/development/`.
 Additional specialized skills can be installed here for specific workflows.
