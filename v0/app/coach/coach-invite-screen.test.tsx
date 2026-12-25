@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoachOverview } from '@/lib/coach-overview'
 import { CoachInviteScreen } from './coach-invite-screen'
@@ -82,6 +82,24 @@ describe('/coach, signed in', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'רענון' }))
     expect(await screen.findByText(/לא הצלחנו לטעון את רשימת הרצים/)).toBeTruthy()
     expect(screen.getByTestId('coach-code')).toBeTruthy()
+  })
+
+  it('ignores a slow refresh that finishes after sign-out', async () => {
+    let finishRefresh!: (response: Response) => void
+    fetchMock
+      .mockReturnValueOnce(json(ready()))
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { finishRefresh = resolve }))
+      .mockReturnValueOnce(json({ success: true }))
+    render(<CoachInviteScreen />)
+    fireEvent.click(await screen.findByRole('button', { name: 'רענון' }))
+    fireEvent.click(screen.getByRole('button', { name: 'יציאה מהחשבון' }))
+    expect(await screen.findByLabelText('מדביקים את הקוד מהאפליקציה')).toBeTruthy()
+    await act(async () => {
+      finishRefresh(Response.json(ready()))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(screen.queryByTestId('coach-code')).toBeNull()
+    expect(screen.getByLabelText('מדביקים את הקוד מהאפליקציה')).toBeTruthy()
   })
 
   it('switches codes between clubs', async () => {

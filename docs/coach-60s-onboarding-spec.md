@@ -61,7 +61,7 @@ States: loading, signed out, wrong password, server unavailable with retry, not 
 
 - Both routes run as the signed-in user. The service role is not used, so existing database rules decide what a coach sees.
 - Responses are `no-store`. The page and the join page load no analytics.
-- Only existing database functions are called. **This branch has no migration.**
+- Only database functions already live in production are called. **This branch has no migration.** The `coach_groups` SQL was applied on 2026-12-09 from the iOS repo; its copy for this repo is still in open PR #217.
 - The message is built in the browser. Nothing is sent until the coach picks a chat in WhatsApp.
 - Sign-out also clears split session cookies (`sb-<ref>-auth-token.0`, `.1`), which it used to leave behind.
 

@@ -20,6 +20,7 @@ export async function POST() {
       p_name: DEFAULT_CLUB_NAME,
       p_plan_mode: 'individual',
     })
+    // It raises on every failure, so a returned body always means the club exists.
     // 42501: the account has no coach profile.
     if (error?.code === '42501') return coachJson({ code: 'not_coach' }, 403)
     if (error) throw error

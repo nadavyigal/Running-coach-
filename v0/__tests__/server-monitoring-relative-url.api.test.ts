@@ -121,6 +121,10 @@ describe('server monitoring never posts to a relative URL', () => {
     await settle()
     expect(response.status).toBe(200)
     expectNoUrlErrors()
+    // At warn level, because logger.log is silent in production, and without the caller's details.
+    const events = vi.mocked(console.warn).mock.calls.filter(([entry]) => String(entry).startsWith('Security event:'))
+    expect(events.length).toBeGreaterThan(0)
+    expect(JSON.stringify(events)).not.toContain('python-requests')
   })
 
   it('answers 429, not 500, when the rate limit raises security alerts', async () => {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { inviteCodeFromText } from '@/lib/coach-invite-message'
 import type { CoachOverview, CoachRosterAthlete } from '@/lib/coach-overview'
 import { InviteComposer } from './invite-composer'
@@ -34,35 +34,44 @@ export function CoachInviteScreen() {
   const [refreshing, setRefreshing] = useState(false)
   const [refreshFailed, setRefreshFailed] = useState(false)
 
+  // Only the newest action may change the screen. A slow answer from before a
+  // sign-out must not bring that coach's code and runners back.
+  const latest = useRef(0)
+
   const load = useCallback(async () => {
+    const mine = ++latest.current
+    setRefreshFailed(false)
     setView({ kind: 'loading' })
-    setView(await fetchOverview())
+    const next = await fetchOverview()
+    if (mine === latest.current) setView(next)
   }, [])
 
   useEffect(() => {
-    let current = true
+    const mine = ++latest.current
     void fetchOverview().then((next) => {
-      if (current) setView(next)
+      if (mine === latest.current) setView(next)
     })
     return () => {
-      current = false
+      latest.current += 1
     }
   }, [])
 
   // Keeps the code and the list on screen when a refresh fails.
   async function refresh() {
+    const mine = ++latest.current
     setRefreshing(true)
     const next = await fetchOverview()
+    setRefreshing(false)
+    if (mine !== latest.current) return
     setRefreshFailed(next.kind === 'error')
     if (next.kind !== 'error') setView(next)
-    setRefreshing(false)
   }
 
   async function signOut() {
+    latest.current += 1
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
-      if (!response.ok) return setView({ kind: 'error' })
-      setView({ kind: 'signed_out' })
+      setView({ kind: response.ok ? 'signed_out' : 'error' })
     } catch {
       setView({ kind: 'error' })
     }

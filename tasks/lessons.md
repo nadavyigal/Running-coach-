@@ -121,4 +121,4 @@ Use `.agent-os/templates/lesson-template.md` for new entries.
 
 ### Lesson: Code shared by browser and server must not fetch relative URLs
 - Trigger: Monitoring helpers used by API routes called `fetch('/api/monitoring/...')`. Node has no page origin, so every slow or failed request logged "Failed to parse URL" and the metric was lost.
-- Future Rule: On the server, call the function or logger directly, never your own HTTP route. Use `v0/lib/monitoring-transport.ts`. `server-monitoring-relative-url.api.test.ts` scans API and server code for new cases.
+- Future Rule: On the server, call the function or logger directly, never your own HTTP route. `logger.log` and `logger.debug` are silent in production; use `info`, `warn` or `error` for anything you need to see there. Use `v0/lib/monitoring-transport.ts`. `server-monitoring-relative-url.api.test.ts` scans API and server code for new cases.

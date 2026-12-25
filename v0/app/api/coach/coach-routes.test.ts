@@ -122,6 +122,7 @@ describe('GET /api/coach/overview', () => {
 describe('POST /api/coach/setup', () => {
   it('creates one individual club for a coach without clubs', async () => {
     db.tables.coach_groups = ok([])
+    db.rpc.mockResolvedValue(ok({ group_id: 'club-1', name: 'My club', plan_mode: 'individual', code: 'K7M2QX' }))
     expect((await setup()).status).toBe(201)
     expect(db.rpc).toHaveBeenCalledExactlyOnceWith('create_coach_group', {
       p_name: 'My club',
