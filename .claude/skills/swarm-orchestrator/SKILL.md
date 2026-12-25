@@ -115,7 +115,6 @@ relevant skills:
 - Feature teammates → running-coach-index contracts
 - Marketing teammates → marketing/* skills
 - Product teammates → product/* skills
-- Solo decisions → solo-founder/* skills
 
 ## Safety
 - Never run agent teams for trivial single-file changes
