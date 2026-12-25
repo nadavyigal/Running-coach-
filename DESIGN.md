@@ -69,7 +69,7 @@ A warm, light screen with one strong color and large, readable numbers. It shoul
 - **CoachRunner pink** (`--primary`, brand value `#E03068`): the start button, the selected tab, progress. It measures about 4.4:1 against white, so use it for fills, icons and text of 19 px bold or larger, not for small text. The default button still puts smaller white text on pink; do not copy that into new pieces.
 - **Warm paper** (`--background`, `--card`): the canvas. Tinted, never pure white or black.
 - **Ink** (`--foreground`): titles, numbers, body. `--muted-foreground` for help text; nothing lighter for words.
-- **Status**: `--success`, `--warning`, `--error`, `--info`. Always with a word or an icon. Easy and recovery days are not warnings.
+- **Status**: `--success`, `--warning`, `--error`, `--info`. These have no Tailwind class; write `oklch(var(--success))`. Always with a word or an icon. Easy and recovery days are not warnings.
 - The gradient, glow and `neon` utilities are old accents. Do not add new uses.
 
 Use token classes (`bg-primary`, `text-muted-foreground`). No new hex values in components.

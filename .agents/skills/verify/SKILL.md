@@ -17,19 +17,22 @@ From the root of a checkout with **no env file**, such as a fresh worktree. Next
 
 ```bash
 cd v0 &&
-if ls -d .env .env.local .env.development .env.development.local 2>/dev/null | grep .; then echo "STOP: env file found. Use a fresh worktree."; else
+if ls -d .env .env.local .env.development .env.development.local 2>/dev/null | grep .; then echo "STOP: env file found. Use a fresh worktree."
+elif lsof -nP -iTCP:3110 -sTCP:LISTEN; then echo "STOP: port 3110 is in use."; else
 env -i HOME="$HOME" PATH="$PATH" NEXT_PUBLIC_POSTHOG_SURVEYS_ENABLED=false NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder-anon-key PORT=3110 npm run dev
 fi
 ```
 
-Without the two Supabase values every screen shows "Application Error", because the browser client needs them. With the placeholders, runner data lives in the browser (IndexedDB); sign-in, sync and AI coach replies do not work. Report those as not checked. Use a real backend only if the founder names a test project for it.
+If it prints STOP, open nothing on 3110 and run no browser test: that server is not yours and may use real keys. For a busy port, pick a free one and change it everywhere below.
 
-Google Analytics is the exception: its ID is fixed in `v0/app/layout.tsx`, so every page you open in dev still counts as a visit. Open only the pages you need, and say so in the report.
+Without the two Supabase values every screen except `/join` shows "Application Error", because the browser client needs them. With the placeholders, runner data lives in the browser (IndexedDB); sign-in, sync and AI coach replies do not work. Report those as not checked. Use a real backend only if the founder names a test project for it.
+
+Google Analytics is the exception: its ID is fixed in `v0/app/layout.tsx`, so every page you open in dev, except `/join`, still counts as a visit. Open only the pages you need, and say so in the report.
 
 - Use the built-in browser with the mobile preset. This is a phone app; desktop is second.
 - App: `/` (`/landing` redirects there). The first open compiles for about 20 seconds. Coach invite: `/join/DANA23` (a code of the right shape), `/join/TEST` (the invalid-code screen). Also `/privacy` and `/support`.
 - A fresh browser starts at onboarding. Finish it once to reach Today, Plan, Record and Profile.
-- Existing browser tests, only while the server above is running (otherwise Playwright starts its own, without the env file check): `PLAYWRIGHT_PORT=3110 npx playwright test <spec> --project="Mobile Chrome"`
+- Existing browser tests, only while the server above is running (otherwise Playwright starts its own, without the env file check): `PLAYWRIGHT_PORT=3110 npx playwright test <spec> --project="Mobile Chrome"`. First check that the spec opens only relative paths. Never run `goal-creation-debug` or `production-verification` (they open hosted sites), or `onboarding-design-test` or `screenshot-onboarding` (they open port 3001).
 
 ## 3. Try to break it
 Pick what fits the change:

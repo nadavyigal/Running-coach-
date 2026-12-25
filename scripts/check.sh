@@ -3,7 +3,8 @@
 # .github/workflows/ci.yml, run from v0/: lint, both typechecks, the
 # dependency audit and the Vitest suite in the same 10 shards CI uses.
 # Steps that do not depend on each other run side by side; CI runs them in a row.
-# Every step always runs to the end, and any failure fails the script.
+# Every check runs to the end, and any failure fails the script. The optional
+# build runs only when all checks passed.
 #
 #   scripts/check.sh           lint + tsc + type-check + audit-ci + vitest
 #   scripts/check.sh --build   also runs `npm run build` (CI runs it too)
@@ -19,7 +20,7 @@ run_build=0
 for arg in "$@"; do
   case "$arg" in
     --build) run_build=1 ;;
-    -h|--help) sed -n '2,12p' "$self"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$self"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
