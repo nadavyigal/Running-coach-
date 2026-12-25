@@ -13,20 +13,23 @@ description: Check a CoachRunner web change by running the app at phone size and
 - Already verified this session and nothing relevant changed since? Say so and stop.
 
 ## 2. Run it
-From the root of a checkout with **no env file**, such as a fresh worktree. Next.js loads every key in `.env.local`, so a made-up test there would reach live services. The second line stops you if one exists. Needs `v0/node_modules` (`npm ci` in `v0/`).
+From the root of a checkout with **no env file**, such as a fresh worktree. Next.js loads every key in `.env.local`, so a made-up test there would reach live services. The command stops if one exists, and `env -i` keeps out keys set in your shell. Needs `v0/node_modules` (`npm ci` in `v0/`).
 
 ```bash
 cd v0 &&
-! ls .env .env.local .env.development .env.development.local 2>/dev/null &&
-NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder-anon-key PORT=3110 npm run dev
+if ls -d .env .env.local .env.development .env.development.local 2>/dev/null | grep .; then echo "STOP: env file found. Use a fresh worktree."; else
+env -i HOME="$HOME" PATH="$PATH" NEXT_PUBLIC_POSTHOG_SURVEYS_ENABLED=false NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder-anon-key PORT=3110 npm run dev
+fi
 ```
 
-Without those two values every screen shows "Application Error", because the browser client needs them. With the placeholders, runner data lives in the browser (IndexedDB); sign-in, sync and AI coach replies do not work. Report those as not checked. Use a real backend only if the founder names a test project for it.
+Without the two Supabase values every screen shows "Application Error", because the browser client needs them. With the placeholders, runner data lives in the browser (IndexedDB); sign-in, sync and AI coach replies do not work. Report those as not checked. Use a real backend only if the founder names a test project for it.
+
+Google Analytics is the exception: its ID is fixed in `v0/app/layout.tsx`, so every page you open in dev still counts as a visit. Open only the pages you need, and say so in the report.
 
 - Use the built-in browser with the mobile preset. This is a phone app; desktop is second.
 - App: `/` (`/landing` redirects there). The first open compiles for about 20 seconds. Coach invite: `/join/DANA23` (a code of the right shape), `/join/TEST` (the invalid-code screen). Also `/privacy` and `/support`.
 - A fresh browser starts at onboarding. Finish it once to reach Today, Plan, Record and Profile.
-- Existing browser tests: `PLAYWRIGHT_PORT=3110 npx playwright test <spec> --project="Mobile Chrome"`
+- Existing browser tests, only while the server above is running (otherwise Playwright starts its own, without the env file check): `PLAYWRIGHT_PORT=3110 npx playwright test <spec> --project="Mobile Chrome"`
 
 ## 3. Try to break it
 Pick what fits the change:
