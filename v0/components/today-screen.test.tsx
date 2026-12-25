@@ -220,6 +220,14 @@ describe('TodayScreen', () => {
     render(<TodayScreen />)
 
     expect(await screen.findByText('Workout Complete')).toBeInTheDocument()
+    // Cheap wait first: on a busy machine the role query below takes longer than its own
+    // polling interval and starves the IndexedDB read that comes before this request.
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/devices/garmin/status'),
+        expect.anything()
+      )
+    })
     await waitFor(() => {
       expect(screen.getAllByRole('button', { name: /^sync garmin$/i }).length).toBeGreaterThan(0)
     })

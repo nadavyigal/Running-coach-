@@ -1,10 +1,10 @@
 # 2026-12-25: verify skill (run the app before committing)
 
 Current Phase: Agent setup: a verify skill that runs the app, then short product, design and security docs.
-Active Story: PRODUCT.md, DESIGN.md, docs/security-principles.md written; CLAUDE.md imports AGENTS.md and its duplicate rules are gone.
-Next Recommended Story: Correct the remaining outdated doc lines on this branch, then run scripts/check.sh and two AI reviews.
-Blockers: Founder merge. Agent-policy change, so it needs two AI reviews.
-Last Validation: 2026-12-25 docs written from repo sources; check.sh not run yet, no product code changed.
+Active Story: scripts/check.sh runs three test groups at a time; one test that starved its own database read is fixed.
+Next Recommended Story: Remove the unused generic skill files after a founder yes, then two AI reviews.
+Blockers: Founder yes for the file removal, then founder merge.
+Last Validation: 2026-12-25 scripts/check.sh green twice (157s and 144s, was 284s on 23 December), 1713 tests passed.
 Last Updated: 2026-12-25
 
 # 2026-12-23: Run report drops only invalid optional data (web)
