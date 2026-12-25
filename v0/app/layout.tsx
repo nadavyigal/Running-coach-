@@ -8,6 +8,7 @@ import { ReminderInit } from '@/components/reminder-init'
 import { PostHogProvider } from '@/lib/posthog-provider'
 import { ChunkErrorBoundary } from '@/components/chunk-error-boundary'
 import { ErrorBoundary } from '@/components/error-boundary'
+import { GoogleAnalytics } from '@/components/google-analytics'
 import { ServiceWorkerRegister } from '@/components/service-worker-register'
 import { DataProvider } from '@/contexts/DataContext'
 import { AuthProvider } from '@/lib/auth-context'
@@ -132,8 +133,6 @@ export default function RootLayout({
         {/* Resource hints for external services */}
         <link rel="dns-prefetch" href="https://us.i.posthog.com" />
         <link rel="preconnect" href="https://us.i.posthog.com" crossOrigin="" />
-        <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
-        <link rel="preconnect" href="https://www.googletagmanager.com" crossOrigin="" />
         {isCoachInvite ? null : (
           <script
             id="schema-org"
@@ -147,18 +146,7 @@ export default function RootLayout({
           children
         ) : (
           <>
-            <Script
-              src="https://www.googletagmanager.com/gtag/js?id=G-YBJKT7T4DE"
-              strategy="afterInteractive"
-            />
-            <Script id="google-analytics" strategy="afterInteractive">
-              {`
-                window.dataLayer = window.dataLayer || [];
-                function gtag(){dataLayer.push(arguments);}
-                gtag('js', new Date());
-                gtag('config', 'G-YBJKT7T4DE');
-              `}
-            </Script>
+            <GoogleAnalytics />
             <ServiceWorkerRegister />
             <ErrorBoundary>
               <ChunkErrorBoundary>

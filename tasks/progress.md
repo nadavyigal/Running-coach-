@@ -1,3 +1,12 @@
+# 2026-12-25: Google Analytics only on the live site (web)
+
+Current Phase: Analytics fix, PR open and unmerged.
+Active Story: Google Analytics loads only when the browser address matches the public site address; local, preview and /join load nothing.
+Next Recommended Story: When this and PR #235 are both merged, delete the Google Analytics paragraph in .agents/skills/verify/SKILL.md.
+Blockers: Independent review, then founder yes to merge (merge ships the live site).
+Last Validation: 2026-12-25 local: 1722 passed, 5 skipped, 1 failed (today-screen Garmin test, 1s wait, also fails on main here). CI decides.
+Last Updated: 2026-12-25
+
 # 2026-12-23: Run report drops only invalid optional data (web)
 
 Current Phase: Bug fix PR #233 open and unmerged; independent AI review approved after one fix.
