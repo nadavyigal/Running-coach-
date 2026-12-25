@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { CopyCodeButton } from '../copy-code-button'
+import { GetAppButton } from '../get-app-button'
 import {
-  COACH_INVITE_APP_STORE_URL,
   COACH_INVITE_TITLE,
   coachInviteMetadata,
   inviteCodeFromSegments,
@@ -28,7 +28,7 @@ export default async function JoinCoachPage({ params }: JoinPageProps) {
           <h1 className="text-3xl font-bold leading-tight text-balance">{COACH_INVITE_TITLE}</h1>
           {code ? (
             <p className="text-base leading-relaxed text-muted-foreground">
-              העתיקו את הקוד, התקינו את האפליקציה, והזינו אותו במסך Join a coach.
+              לחיצה אחת מעתיקה את הקוד ופותחת את ה-App Store.
             </p>
           ) : (
             <p className="text-base leading-relaxed text-muted-foreground">
@@ -50,17 +50,12 @@ export default async function JoinCoachPage({ params }: JoinPageProps) {
           </section>
         ) : null}
 
-        <a
-          href={COACH_INVITE_APP_STORE_URL}
-          className="inline-flex min-h-14 w-full flex-col items-center justify-center rounded-xl bg-primary px-4 py-3 text-center text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        >
-          <span lang="he" dir="rtl" className="text-base font-semibold">
-            הורדה ב-App Store
-          </span>
-          <span lang="en" dir="ltr" className="text-sm font-medium opacity-90">
-            Download on the App Store
-          </span>
-        </a>
+        <div className="space-y-1">
+          <GetAppButton code={code} />
+          <p lang="he" dir="rtl" className="text-center text-sm text-muted-foreground">
+            לאייפון עם iOS 17 ומעלה. אין עדיין גרסת אנדרואיד.
+          </p>
+        </div>
 
         <section lang="he" dir="rtl" className="space-y-3">
           <h2 className="text-lg font-semibold">שלושה צעדים</h2>
@@ -69,14 +64,14 @@ export default async function JoinCoachPage({ params }: JoinPageProps) {
               <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary">
                 1
               </span>
-              <span>מתקינים את האפליקציה ונרשמים.</span>
+              <span>מתקינים את האפליקציה ופותחים אותה.</span>
             </li>
             <li className="flex gap-3">
               <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary">
                 2
               </span>
               <span>
-                נכנסים ל-<span dir="ltr">Profile</span>, ואז ל-<span dir="ltr">⚙ (settings)</span>.
+                במסך הראשון לוחצים על <span dir="ltr">Join a coach</span> ונרשמים.
               </span>
             </li>
             <li className="flex gap-3">
@@ -84,15 +79,13 @@ export default async function JoinCoachPage({ params }: JoinPageProps) {
                 3
               </span>
               <span>
-                בוחרים <span dir="ltr">Join a coach</span> ומזינים את הקוד.
+                אחרי כמה שאלות קצרות נפתח מסך הקוד. מדביקים את הקוד ומאשרים שיתוף עם המאמן.
               </span>
             </li>
           </ol>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            המסכים של המאמן באפליקציה באנגלית. החפשו{' '}
-            <span dir="ltr" className="whitespace-nowrap">
-              Join a coach.
-            </span>
+            כבר יש לכם חשבון באפליקציה? <span dir="ltr">Profile</span>, ואז <span dir="ltr">⚙ (settings)</span>, ואז{' '}
+            <span dir="ltr" className="whitespace-nowrap">Join a coach</span>. המסכים באפליקציה באנגלית.
           </p>
         </section>
 
@@ -104,12 +97,12 @@ export default async function JoinCoachPage({ params }: JoinPageProps) {
             </p>
           )}
           <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
-            <li>Install the app and sign up.</li>
-            <li>Open Profile, then ⚙ (settings).</li>
-            <li>Choose Join a coach and enter the code.</li>
+            <li>Install the app and open it. iPhone with iOS 17 or later; no Android version yet.</li>
+            <li>On the first screen, tap Join a coach and sign up.</li>
+            <li>After a few short questions, paste the code and agree to share with your coach.</li>
           </ol>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            The in-app coach screens are in English.
+            Already have an account? Open Profile, then ⚙ (settings), then Join a coach.
           </p>
         </section>
       </div>

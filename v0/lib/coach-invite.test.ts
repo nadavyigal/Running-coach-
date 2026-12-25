@@ -55,6 +55,11 @@ describe('coach invite metadata', () => {
       url: '/join/K7M2QX',
     })
     expect(metadata.twitter).toMatchObject({ title: metadata.title, description })
+    // iOS opens Join a coach only for this exact host and path (InviteLink.route).
+    expect(metadata.itunes).toEqual({
+      appId: '6768297840',
+      appArgument: 'https://www.runsmart-ai.com/join/K7M2QX',
+    })
     expect(publicCopy(metadata)).not.toMatch(/RunSmart/i)
   })
 
@@ -63,6 +68,7 @@ describe('coach invite metadata', () => {
     expect(metadata.description).toContain('בקשו מהמאמן')
     expect(metadata.description).not.toContain('קוד ההזמנה:')
     expect(metadata.openGraph).toMatchObject({ url: '/join' })
+    expect(metadata.itunes).toEqual({ appId: '6768297840' })
     expect(publicCopy(metadata)).not.toMatch(/RunSmart/i)
   })
 })
@@ -87,6 +93,7 @@ describe('coach invite page sources', () => {
       readFileSync(join(process.cwd(), 'lib/coach-invite.ts'), 'utf8'),
       readFileSync(join(process.cwd(), 'app/join/[[...code]]/page.tsx'), 'utf8'),
       readFileSync(join(process.cwd(), 'app/join/copy-code-button.tsx'), 'utf8'),
+      readFileSync(join(process.cwd(), 'app/join/get-app-button.tsx'), 'utf8'),
     ]
     for (const source of sources) {
       expect(source).not.toMatch(/RunSmart/i)
@@ -95,9 +102,11 @@ describe('coach invite page sources', () => {
 
   it('points the download button at the App Store listing', () => {
     expect(COACH_INVITE_APP_STORE_URL).toBe('https://apps.apple.com/app/id6768297840')
+    const button = readFileSync(join(process.cwd(), 'app/join/get-app-button.tsx'), 'utf8')
+    expect(button).toContain('COACH_INVITE_APP_STORE_URL')
+    expect(button).toContain('Download on the App Store')
     const page = readFileSync(join(process.cwd(), 'app/join/[[...code]]/page.tsx'), 'utf8')
-    expect(page).toContain('COACH_INVITE_APP_STORE_URL')
-    expect(page).toContain('Download on the App Store')
+    expect(page).toContain('GetAppButton')
     expect(page).toContain('Join a coach')
   })
 })

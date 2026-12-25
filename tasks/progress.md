@@ -1,3 +1,12 @@
+# 2026-12-24: Coach invite page and monitoring log fix (web)
+
+Current Phase: Built on feat/coach-60s-onboarding; one PR, not merged.
+Active Story: Coaches get a code and a ready WhatsApp invite at /coach; server monitoring no longer fetches relative URLs.
+Next Recommended Story: Founder test on a real iPhone, then decide the /join app-link change in the spec.
+Blockers: Founder review and yes to merge (merge ships the live site).
+Last Validation: 2026-12-25 lint, typechecks, audit, build pass; Vitest 1753 passed, 5 skipped, one load-related timeout passed on rerun.
+Last Updated: 2026-12-25
+
 # 2026-12-23: Run report drops only invalid optional data (web)
 
 Current Phase: Bug fix PR #233 open and unmerged; independent AI review approved after one fix.

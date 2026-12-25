@@ -1,3 +1,6 @@
+import { sendMonitoringPayload } from './monitoring-transport';
+
+
 export const securityConfig = {
   // Content Security Policy
   csp: {
@@ -346,11 +349,11 @@ export const handleCSPViolation = (violation: Record<string, unknown>) => {
   // In production, send to monitoring service
   if (process.env.NODE_ENV === 'production') {
     // Send to security monitoring service
-    fetch('/api/security/csp-violation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(report),
-    }).catch(err => console.error('Failed to report CSP violation:', err));
+    void sendMonitoringPayload(
+      '/api/security/csp-violation',
+      report,
+      'Failed to report CSP violation:'
+    );
   }
 };
 
